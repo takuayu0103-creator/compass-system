@@ -255,6 +255,18 @@ textarea{width:100%;min-height:120px;font-family:var(--f-num);font-size:.75rem}
 .hrow:first-child{border-top:0}
 .hrow .who{min-width:0}
 .hrow .who div{overflow-wrap:anywhere}
+.hcbtn{margin-top:4px;white-space:nowrap}
+.hcwrap{margin-top:10px}
+.hcards{display:flex;flex-direction:column;gap:10px;padding:2px 0 4px}
+.hcteam{border-left:3px solid var(--line);padding-left:8px;display:flex;flex-direction:column;gap:8px}
+.hcteam.blue{border-left-color:#4a7bd6}.hcteam.red{border-left-color:#d65a5a}
+.hctl{font-size:.78rem;font-weight:700}
+.hcp{display:flex;flex-direction:column;gap:4px}.hch{font-size:.82rem}
+.hcme{font-size:.66rem;font-weight:700;border:1px solid var(--accent);color:var(--accent);border-radius:4px;padding:0 4px}
+.hcg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.hcc{display:flex;flex-direction:column;gap:2px;min-width:0}
+.hcc img,.hcc .hct{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:4px;background:rgba(128,128,128,.2);display:block}
+.hcn{font-size:.62rem;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .hlist{display:flex;flex-direction:column;gap:6px}
 .hero-item{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
 .chart{width:100%;height:auto;display:block;overflow:visible}
@@ -4395,6 +4407,7 @@ function seasonRow(m, pc) {
     ${x && x.gap && x.src === 'after' ? '<span class="small muted">※前に未入力の試合があるので、増減にはその分も含まれています</span>' : ''}
     <details class="pdetail" data-open="${m.id}"${openDetail.has(m.id) ? ' open' : ''}><summary>試合の詳細（味方・敵）${m.memo ? ' <span class="memo-mark">💬 コメントあり</span>' : ''}</summary>
       <div class="pteams">${team(mine, '味方')}${team(other, '敵')}</div>
+      ${hasCards(m) ? `<div class="hcwrap">${histCardsHTML(m)}</div>` : ''}
       <div class="row" style="margin-top:8px"><button class="btn ghost small" data-unseason="${m.id}">この試合をシーズンから外す（シーズン外へ）</button></div>
       <div class="memo-box"><label class="memo-label" for="memo-${m.id}">コメント</label>
         <textarea class="memo" data-memo="${m.id}" id="memo-${m.id}" rows="2" placeholder="この試合のメモ（立ち回り・反省・相手の特徴など）">${esc(m.memo || '')}</textarea></div></details>
@@ -4438,6 +4451,7 @@ function outRow(m) {
     <div class="ptrow"><input type="date" class="datein" data-mdate="${m.id}" id="odt-${m.id}" value="${ymd(m.at)}" aria-label="試合日"></div>
     <details class="pdetail" data-open="o-${m.id}"${openDetail.has('o-' + m.id) ? ' open' : ''}><summary>試合の詳細（味方・敵）${m.memo ? ' <span class="memo-mark">💬 コメントあり</span>' : ''}</summary>
       <div class="pteams">${team(mine, '味方')}${team(other, '敵')}</div>
+      ${hasCards(m) ? `<div class="hcwrap">${histCardsHTML(m)}</div>` : ''}
       ${back ? `<div class="row" style="margin-top:8px"><button class="btn ghost small" data-reseason="${m.id}">シーズンに戻す</button></div>` : ''}
       <div class="memo-box"><label class="memo-label" for="omemo-${m.id}">コメント</label>
         <textarea class="memo" data-memo="${m.id}" id="omemo-${m.id}" rows="2" placeholder="この試合のメモ（立ち回り・反省・相手の特徴など）">${esc(m.memo || '')}</textarea></div></details>
@@ -4458,6 +4472,23 @@ const hfTest = {
   pty: (m, v) => (fxSlots(m).length > 0) === (v === 'fx'),   // 固定（固定メンバー・連携フレンドが味方にいた試合）／野良
 };
 const hfMatch = (m, f, skip) => HF_KEYS.every(k => k === skip || !f[k] || hfTest[k](m, f[k]));
+// 履歴の1試合ぶん：味方と相手の6人が持っていた、カード4枚ずつ（カードを読み取れた試合だけ）
+const hasCards = m => !!(m.cards && ['blue', 'red'].some(sd => (m.cards[sd] || []).some(Boolean)));
+function histCardsHTML(m) {
+  const cell = id => {
+    if (!id) return '<span class="hcc"><span class="hct"></span><span class="hcn muted">不明</span></span>';
+    const k = cardKey(id), lb = cardLabel(k), im = cardThumb(k) || (cardById(id) || {}).img || '';
+    return `<span class="hcc" title="${esc(lb)}">${im ? `<img src="${im}" alt="">` : '<span class="hct"></span>'}<span class="hcn${k.startsWith('n:') ? '' : ' muted'}">${esc(lb)}</span></span>`;
+  };
+  const team = (sd, label) => `<div class="hcteam ${sd}"><div class="hctl">${label}</div>${[0, 1, 2].map(i => {
+    const row = ((m.cards && m.cards[sd]) || [])[i], me = !m.noSide && sd === m.side && i === m.idx;
+    const rk = (me && m.rank) || (m.ranks && m.ranks[sd] && m.ranks[sd][i]) || '';
+    return `<div class="hcp"><div class="hch"><b>${esc(heroName(m[sd][i]))}</b>${me ? ' <span class="hcme">自分</span>' : ''}${rk ? ` <span class="muted small">${esc(rk)}</span>` : ''}</div>${row ? `<div class="hcg">${row.map(cell).join('')}</div>` : '<div class="small muted">カードは読み取れていません</div>'}</div>`;
+  }).join('')}</div>`;
+  const sides = m.noSide ? ['blue', 'red'] : [m.side, m.side === 'blue' ? 'red' : 'blue'];
+  const lab = sd => m.noSide ? (sd === 'blue' ? '青チーム' : '赤チーム') : (sd === m.side ? '味方' : '相手') + (sd === 'blue' ? '（青）' : '（赤）');
+  return `<div class="hcards" style="grid-column:1/-1">${sides.map(sd => team(sd, lab(sd))).join('')}</div>`;
+}
 function renderHist() {
   const el = $('#view-hist');
   const allMs = [...poolMatches()].sort((a, b) => b.at - a.at);
@@ -4479,7 +4510,7 @@ function renderHist() {
   for (const x of xs) if (!xc.has(x)) xc.set(x, 0);
   const xl = [...xc.entries()].sort((a, b) => heroOrd(a[0]) - heroOrd(b[0]) || b[1] - a[1]);
   const selX = `<label class="fl"><span class="label">除外するヒーロー</span><select data-hf="xhero" id="hf-xhero"><option value="">なし</option>${xs.length > 1 ? `<option value="${esc(f.xhero)}" selected>${xs.length}体を除外中</option>` : ''}${xl.map(([v, n]) => `<option value="${esc(v)}"${xs.length === 1 && xs[0] === v ? ' selected' : ''}>${esc(hname(v))}（${n}）</option>`).join('')}</select></label>`;
-  const pc = ptCalc();
+  const pc = ptCalc(), cdSet = new Set((el.dataset.cd || '').split(',').filter(Boolean));
   const active = HF_KEYS.filter(k => f[k]);
   el.innerHTML = `<div class="section"><div class="panel"><h2>履歴（${active.length ? `${ms.length} / ${allMs.length}` : allMs.length}試合）</h2>${togChip()}
     <div class="filters">
@@ -4494,15 +4525,17 @@ function renderHist() {
     ${active.length ? `<div class="hfbar"><span class="small muted">絞り込み中：</span>${active.map(k => `<span class="hfchip">${esc({ hero: '使用', xhero: '除外', stage: 'ステージ', mode: '対戦モード', enemy: '敵', rank: 'ランク', pty: '固定／野良' }[k])}：${esc(k === 'xhero' ? f[k].split(',').map(heroName).join('、') : k === 'hero' || k === 'enemy' ? heroName(f[k]) : k === 'stage' ? stageName(f[k]) : k === 'pty' ? (f[k] === 'fx' ? '固定' : '野良') : f[k])}</span>`).join('')}<button class="btn ghost small" data-act="hf-clear">解除</button></div>` : ''}
     <div class="hist">${ms.length ? ms.slice(0, Math.max(PAGE_N, +(el.dataset.n || 0))).map(m => {
     const r = matchResult(m);
-    const delAsk = el.dataset.ask === m.id;
+    const delAsk = el.dataset.ask === m.id, cdOn = hasCards(m) && cdSet.has(m.id);
     return `<div class="hrow"><span class="res ${r}">${RES_LABEL[r]}</span>
       <div class="who"><div><b>${esc(heroName(mineOf(m)))}</b> <span class="muted small">${m.side === 'blue' ? m.b : m.r}-${m.side === 'blue' ? m.r : m.b}・${esc(stageName(m.stage))}・${new Date(m.at).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' })}</span>${pc[m.id] ? ` <span class="ptv small ${pc[m.id].d < 0 ? 'minus' : 'plus'}">${fmtPt(pc[m.id].d)}pt</span>` : ''}</div>
-      <div class="small muted">相手：${enemiesOf(m).map(x => esc(heroName(x))).join('、')}</div></div>
+      <div class="small muted">相手：${enemiesOf(m).map(x => esc(heroName(x))).join('、')}</div>
+      ${hasCards(m) ? `<button type="button" class="btn ghost small hcbtn" data-act="hist-cd" data-cdid="${m.id}" aria-expanded="${cdOn}">${cdOn ? 'カードを閉じる ▲' : 'カードを見る ▼'}</button>` : ''}</div>
       ${delAsk ? '' : `<span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost small" data-mfedit="${m.id}">編集</button><button class="btn ghost small" data-ask="${m.id}">削除</button></span>`}
       ${delAsk ? `<div class="warnbox" role="alert" style="grid-column:1/-1"><b>⚠ この試合を削除しますか？</b>
         <span>${esc(heroName(mineOf(m)))}・${m.side === 'blue' ? m.b : m.r}-${m.side === 'blue' ? m.r : m.b}・${esc(stageName(m.stage))}・${new Date(m.at).toLocaleDateString('ja-JP')}</span>
         <span>分析・シーズンpt・シーズン外からも消えます。入力したptとコメントも消えます。<b>元に戻せません。</b></span>
-        <div class="row"><button class="btn danger" data-del="${m.id}">削除する</button><button class="btn" data-ask="">やめる</button></div></div>` : ''}</div>`;
+        <div class="row"><button class="btn danger" data-del="${m.id}">削除する</button><button class="btn" data-ask="">やめる</button></div></div>` : ''}
+      ${cdOn ? histCardsHTML(m) : ''}</div>`;
   }).join('') : '<div class="small muted" style="padding:10px 0">この条件の試合はありません。</div>'}</div>
     ${ms.length > Math.max(PAGE_N, +(el.dataset.n || 0)) ? `<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="hist-more">もっと見る（残り${ms.length - Math.max(PAGE_N, +(el.dataset.n || 0))}試合）</button></div>` : ''}</div></div>`;
 }
@@ -5182,6 +5215,7 @@ document.addEventListener('click', e => {
   else if (act === 'sync-logout') syncLogout();
   else if (act === 'fb-send') feedbackSend();
   else if (act === 'hist-more' || act === 'out-more') { const v = $(act === 'hist-more' ? '#view-hist' : '#view-out'); v.dataset.n = Math.max(PAGE_N, +(v.dataset.n || 0)) + PAGE_N; act === 'hist-more' ? renderHist() : renderOut(); }
+  else if (act === 'hist-cd') { const v = $('#view-hist'), s2 = new Set((v.dataset.cd || '').split(',').filter(Boolean)), id = t.dataset.cdid; if (s2.has(id)) s2.delete(id); else s2.add(id); v.dataset.cd = [...s2].join(','); renderHist(); }
   else if (act === 'nick-save') nickSave();
   else if (act === 'go-feedback') { e.preventDefault(); guideGo('feedback'); }
   else if (act === 'go-terms') { e.preventDefault(); guideGo('terms'); }
@@ -5371,7 +5405,7 @@ const FB_CONFIG = {
   messagingSenderId: "218597639060",
   appId: "1:218597639060:web:689f64e778237dd8a50581"
 };
-const APP_VER = '26-11-28-CR', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
+const APP_VER = '26-12-01-CT', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
 const syncS = { status: 'off', user: null, msg: '', err: false, busy: false, cm: null, at: 0, links: [], fmsg: '', ferr: false, joinCode: '', delAsk: '', fbusy: false };
 let FBA = null, syncApplying = false, syncTimer = null, syncLoading = null;
 function syncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; } catch (e) { return {}; } }
