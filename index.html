@@ -5405,7 +5405,7 @@ const FB_CONFIG = {
   messagingSenderId: "218597639060",
   appId: "1:218597639060:web:689f64e778237dd8a50581"
 };
-const APP_VER = '26-12-01-CT', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
+const APP_VER = '26-12-09-CV', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
 const syncS = { status: 'off', user: null, msg: '', err: false, busy: false, cm: null, at: 0, links: [], fmsg: '', ferr: false, joinCode: '', delAsk: '', fbusy: false };
 let FBA = null, syncApplying = false, syncTimer = null, syncLoading = null;
 function syncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; } catch (e) { return {}; } }
@@ -6191,7 +6191,7 @@ function statSecondThu(y, m0) { const w = new Date(Date.UTC(y, m0, 1)).getUTCDay
 const statDateMs = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], SEASON_HOUR) - 9 * 3600000 : null; };
 const statMsTime = ms => { const d = new Date(ms + 9 * 3600000); return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`; };
 const statMsDate = ms => { const d = new Date(ms + 9 * 3600000); return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`; };
-const statSeasonLabel = (id, name) => id === 'out' ? 'シーズン外' : name ? `${dispName(name)}シーズン` : `${id.slice(0, 4)}年${+id.slice(5)}月`;
+const statSeasonLabel = (id, name) => id === 'out' ? 'シーズン外' : name ? (HERO_ICON[name] || HERO_IX.has(ordNz(name)) ? `${dispName(name)}シーズン` : `${id.slice(0, 4)}年${+id.slice(5)}月「${name}」`) : `${id.slice(0, 4)}年${+id.slice(5)}月`;
 function statBandOf(r) { const m = /^S([1-9])$/.exec(r || ''); if (m) return +m[1]; return /^[A-F]$/.test(r || '') ? 0 : 10; }
 function statFp(s) { let a = 0x811c9dc5, b = 0x9747b28c; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; } return a.toString(36) + b.toString(36); }
 
@@ -6657,8 +6657,8 @@ async function statSaveSeasons() {
   if (!isAdmin() || !FBA || statS.run) return;
   const ss = (statS.meta && statMetaD().ss) || [], cfg = [];
   for (const s of ss) {
-    const dt = document.getElementById('sa-d-' + s.id), nm = document.getElementById('sa-n-' + s.id); if (!dt || !nm) continue;
-    const st = statDateMs(dt.value), def = statSecondThu(+s.id.slice(0, 4), +s.id.slice(5) - 1), name = nm.value.trim().slice(0, 30);
+    const dt = document.getElementById('sa-d-' + s.id), nm = document.getElementById('sa-n-' + s.id), tx = document.getElementById('sa-t-' + s.id); if (!dt || !nm) continue;
+    const st = statDateMs(dt.value), def = statSecondThu(+s.id.slice(0, 4), +s.id.slice(5) - 1), name = ((tx && tx.value.trim()) || nm.value.trim()).slice(0, 30);
     if ((st != null && st !== def) || name) cfg.push({ id: s.id, start: st != null && st !== def ? dt.value : '', name });
   }
   try { await FBA.statPut('seasons', { t: Date.now(), d: JSON.stringify(cfg) }); } catch (e) { statS.msg = '保存できませんでした：' + ((e && (e.code || e.message)) || ''); statS.merr = true; statRender(); return; }
@@ -6938,7 +6938,8 @@ function statAdminHTML() {
   const md = statMetaD(), m = statS.meta && !statS.meta.none ? statS.meta : null, ss = (md.ss || []).slice().sort((a, b) => b.start - a.start).slice(0, 8);
   const wait = m && Date.now() - m.t < STAT_WAIT;
   const msg = statS.msg ? `<p class="small" style="margin:6px 0 0;${statS.merr ? 'color:var(--lose)' : ''}">${esc(statS.msg)}</p>` : '';
-  const rows = ss.map(s => `<div class="row" style="flex-wrap:nowrap;gap:6px;align-items:center"><span class="small" style="flex:0 0 5.5em">${esc(s.id)}</span><input type="date" id="sa-d-${esc(s.id)}" value="${statMsDate(s.start)}" style="flex:0 0 9.5em"><select id="sa-n-${esc(s.id)}" style="flex:1;min-width:0"><option value="">（未設定）</option>${Object.keys(HERO_ICON).concat(s.name && !HERO_ICON[s.name] ? [s.name] : []).sort((x, y) => (HERO_IX.has(ordNz(x)) ? HERO_IX.get(ordNz(x)) : 1e4) - (HERO_IX.has(ordNz(y)) ? HERO_IX.get(ordNz(y)) : 1e4)).map(h => `<option value="${esc(h)}"${h === s.name ? ' selected' : ''}>${esc(dispName(h))}シーズン</option>`).join('')}</select></div>`).join('');
+  // 12月はヒーローのシーズンではなく、毎年「◯周年ありがとう」（3〜9周年で確認。◯＝年−2016）。選べるほか、名前は直接入力もできる（入力が優先）
+  const rows = ss.map(s => { const yr = +s.id.slice(0, 4), mo = +s.id.slice(5), ann = mo === 12 && yr > 2016 ? `${yr - 2016}周年ありがとう` : '', isH = h => !!(HERO_ICON[h] || HERO_IX.has(ordNz(h))), free = s.name && !isH(s.name) && s.name !== ann ? s.name : ''; return `<div style="display:flex;flex-direction:column;gap:4px"><div class="row" style="flex-wrap:nowrap;gap:6px;align-items:center"><span class="small" style="flex:0 0 5.5em">${esc(s.id)}</span><input type="date" id="sa-d-${esc(s.id)}" value="${statMsDate(s.start)}" style="flex:0 0 9.5em"><select id="sa-n-${esc(s.id)}" style="flex:1;min-width:0"><option value="">（未設定）</option>${ann ? `<option value="${esc(ann)}"${ann === s.name ? ' selected' : ''}>「${esc(ann)}」</option>` : ''}${Object.keys(HERO_ICON).concat(s.name && isH(s.name) && !HERO_ICON[s.name] ? [s.name] : []).sort((x, y) => (HERO_IX.has(ordNz(x)) ? HERO_IX.get(ordNz(x)) : 1e4) - (HERO_IX.has(ordNz(y)) ? HERO_IX.get(ordNz(y)) : 1e4)).map(h => `<option value="${esc(h)}"${h === s.name ? ' selected' : ''}>${esc(dispName(h))}シーズン</option>`).join('')}</select></div><div class="row" style="flex-wrap:nowrap;gap:6px;align-items:center"><span style="flex:0 0 5.5em"></span><input type="text" id="sa-t-${esc(s.id)}" maxlength="30" value="${esc(free)}" placeholder="名前を直接入力" style="flex:1;min-width:0"></div></div>`; }).join('');
   return `<div class="section"><div class="panel"><h2>管理者用</h2>
     <p class="small muted" style="margin:0">${m ? `最終の集計：${new Date(m.t).toLocaleString('ja-JP')}（${m.p}人／${m.n}試合）` : 'まだ集計していません'}。集計は、開いた時に${STAT_HOURS}時間以上たっていれば自動で行います。</p>
     <div class="row"><button class="btn primary" data-act="stat-run"${statS.run || wait ? ' disabled' : ''}>今すぐ集計</button><span class="small muted">${wait ? '前の集計から5分たつと押せます' : ''}</span></div>${msg}
@@ -6948,7 +6949,7 @@ function statAdminHTML() {
     ${admSec('card', 'カード名の修正', (md.uc || []).filter(x => x[1] > 0).length, cardFixHTML(md))}
     ${admSec('cref', 'カードの見本', statS.crefAll && statS.crefPend ? statS.crefAll.reduce((a, e) => a + e.a.filter(x => crefOdd(x, statS.crefPend, 'c')).length, 0) : 0, crefAdminHTML(), '⚠')}
     ${admSec('rk', 'ランクの見本', statS.rkAll && statS.crefPend ? statS.rkAll.reduce((a, e) => a + e.a.filter(x => crefOdd(x, statS.crefPend, 'rk')).length, 0) : 0, rkAdminHTML(), '⚠')}
-    ${admSec('season', 'シーズンの日付と名前', 0, `<p class="small muted" style="margin:0 0 6px">開始日は、決まった日（毎月第2木曜日）が最初から入っています。変える時だけ直してください。名前は、そのシーズンのヒーローを選びます。保存すると、集計し直します。</p>${rows}
+    ${admSec('season', 'シーズンの日付と名前', 0, `<p class="small muted" style="margin:0 0 6px">開始日は、決まった日（毎月第2木曜日）が最初から入っています。変える時だけ直してください。名前は、そのシーズンのヒーローを選ぶか、下の欄に直接入力します（12月は「◯周年ありがとう」も選べます）。入力すると、選択より優先されます。保存すると、集計し直します。</p>${rows}
     <div class="row"><button class="btn" data-act="stat-seasons"${statS.run ? ' disabled' : ''}>保存して集計し直す</button></div>`)}</div></div>`;
 }
 // 管理者用の項目：タップで開く。開いているものは、描き直しても開いたまま
