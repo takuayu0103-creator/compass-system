@@ -335,6 +335,8 @@ textarea{width:100%;min-height:120px;font-family:var(--f-num);font-size:.75rem}
 .shead:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .spic{position:relative;width:96px;height:96px;border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--accent) 18%,var(--soft));display:grid;place-items:center;flex:0 0 auto}
 .spic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;z-index:1}
+.spic.own img{object-position:center;transform:none!important}
+.spicrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 /* 公式の顔画像は外側に枠がある（h01〜h47は選択中の橙枠、h48〜は灰色の縁と下に名前の帯）。h48〜は上寄せで拡大して、縁と下の名前帯を外に出す */
 .spic img[src*="/ico_h"]{object-position:50% 0;transform-origin:50% 0;transform:scale(1.25)}
 /* h01〜h47（_on）は縦長で、下に橙の名前帯が付いている。上寄せで切り出し、上から1/3あたりを中心に拡大して枠と帯を外に出す */
@@ -465,7 +467,7 @@ footer .support{position:relative}
 .whobar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0 8px}
 .whobar select{max-width:12em}
 .whobar .vb{color:var(--accent);font-weight:700}
-body.viewing [data-sshare],body.viewing [data-mfedit],body.viewing .grip,body.viewing [data-act="season-new"],body.viewing [data-act="season-del"],body.viewing [data-ask],body.viewing [data-unseason],body.viewing [data-reseason]{display:none!important}
+body.viewing [data-spicwrap],body.viewing [data-spicx],body.viewing [data-sshare],body.viewing [data-mfedit],body.viewing .grip,body.viewing [data-act="season-new"],body.viewing [data-act="season-del"],body.viewing [data-ask],body.viewing [data-unseason],body.viewing [data-reseason]{display:none!important}
 body.viewing input:disabled,body.viewing textarea:disabled,body.viewing select:disabled,body.viewing .sgn:disabled{opacity:.75;cursor:default}
 body.viewing #tab-add,body.viewing #tab-data,body.viewing #view-add,body.viewing #view-data{display:none!important}
 body.viewing [data-del],body.viewing [data-ask],body.viewing [data-unseason],body.viewing [data-reseason],body.viewing [data-memo],body.viewing [data-mdate],body.viewing [data-act="season-new"],body.viewing #season-new{display:none!important}
@@ -3795,6 +3797,17 @@ function officialSeasonStart(now) {
   const ss = (statMetaD().ss || []).filter(x => Number.isFinite(x.start) && x.start <= now).sort((a, b) => b.start - a.start);
   return ss.length && now < seasonEnd({ start: ss[0].start }) ? ss[0].start : null;
 }
+// その時刻が公式のシーズン期間中か。管理者がその月の開始日を決めていればそれを、なければ第2木曜${SEASON_HOUR}:00を使う
+function inOfficialSeason(at) {
+  const j = new Date(at + 9 * 3600000), y = j.getUTCFullYear(), m0 = j.getUTCMonth();
+  const metaSs = statMetaD().ss || [];
+  for (const [yy, mm] of [[y, m0], m0 ? [y, m0 - 1] : [y - 1, 11]]) {
+    const id = `${yy}-${String(mm + 1).padStart(2, '0')}`, hit = metaSs.find(x => x.id === id && Number.isFinite(x.start));
+    const st = hit ? hit.start : statSecondThu(yy, mm);
+    if (at >= st && at < seasonEnd({ start: st })) return true;
+  }
+  return false;
+}
 const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const md = t => new Date(t).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' });
 // オリジナルヒーロー（公式サイトのヒーロー一覧に載っている50体）
@@ -3878,6 +3891,7 @@ function seasonSummary(se, pc) {
   return { list, done, cur, max, w: rs.filter(r => r === 'w').length, l: rs.filter(r => r === 'l').length };
 }
 function seasonPic(se) {
+  if (se.pic) return `<span class="spic own"><img src="${se.pic}" alt=""></span>`;
   const urls = heroImgs(se.hero), url = urls[0];
   const init = esc((se.hero || se.name || '？').trim().charAt(0) || '？');
   return `<span class="spic">${url ? `<img src="${esc(url)}" data-alt="${esc(JSON.stringify(urls.slice(1)))}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="heroImgNext(this)">` : ''}<span class="sinit">${init}</span></span>`;
@@ -3894,6 +3908,15 @@ function seasonShareData(se) {
   return { se, sm, pts, cur: sm.cur, max: sm.max, w: sm.w, l: sm.l, n: list.length, gain: sm.cur - se.pt, heroes, stage: stages[0] || null,
     period: `${new Date(se.start).toLocaleDateString('ja-JP')} 〜 ${new Date(seasonLast(se)).toLocaleDateString('ja-JP')}`, state: seasonState(se) };
 }
+document.addEventListener('change', async e => { const t = e.target; if (!t || !t.dataset || !t.dataset.seasonPic) return;
+  const se = (db.seasons || []).find(x => x.id === t.dataset.seasonPic), f = t.files && t.files[0], msg = document.getElementById('spmsg-' + t.dataset.seasonPic); t.value = '';
+  if (!se || !f) return; if (msg) msg.textContent = '読み込んでいます…';
+  const url = URL.createObjectURL(f), im = await loadImg(url); URL.revokeObjectURL(url);
+  if (!im || !im.naturalWidth) { if (msg) msg.textContent = 'この画像は読み込めませんでした。'; return; }
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), w = im.naturalWidth, h = im.naturalHeight, m = Math.min(w, h);
+  x.fillStyle = '#000'; x.fillRect(0, 0, S, S); x.imageSmoothingQuality = 'high'; x.drawImage(im, (w - m) / 2, (h - m) / 2, m, m, 0, 0, S, S);
+  se.pic = c.toDataURL('image/jpeg', 0.85); persist(); renderSeason();
+});
 function loadImg(src) { return new Promise(res => { if (!src) { res(null); return; } const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; }); }
 async function seasonShareCanvas(se) {
   const d = seasonShareData(se), W = 1200, H = 675;
@@ -4236,7 +4259,8 @@ function renderSeason() {
   const defAt = off != null && !ss.some(x => x.start === off) ? off : seasonStartAt(ss.length ? ymd(Date.now()) : ymd(firstFree ? firstFree.at : Date.now()));
   const defDate = ymd(defAt), defTime = hmOf(defAt);
   // 直近3日のバトルアリーナで、どのシーズンにも入っていない試合（開始日時より前・終了後）。保存したのにシーズンに出ない、を防ぐための案内
-  const recentOut = ss.length ? arena.filter(m => !m.noSeason && m.at > Date.now() - 3 * 86400000 && !seasonOfAt(m.at)).length : 0;
+  // 公式のシーズン期間中の試合だけ数える（シーズンとシーズンの間のエンジョイ期間の試合は、シーズン外で正しいので案内しない）
+  const recentOut = ss.length ? arena.filter(m => !m.noSeason && m.at > Date.now() - 3 * 86400000 && !seasonOfAt(m.at) && inOfficialSeason(m.at)).length : 0;
   const pc = ptCalc();
   let h = '';
   const formHTML = `<div class="formgrid">
@@ -4287,6 +4311,7 @@ function renderSeason() {
           <label class="fl"><span class="label">オリジナルヒーロー</span>${heroSelect(`data-season-hero="${se.id}" id="sh-${se.id}"`, se.hero || '')}</label>
           <label class="fl"><span class="label">シーズン名</span><input type="text" data-season-name="${se.id}" id="sn-${se.id}" value="${esc(se.name || '')}"></label>
           <label class="fl" data-ptwrap data-ptkey="season:${se.id}"><span class="label">開始時のpt（2750 でも、ゲーム内表示のまま S2 250 でもOK）</span>${ptModesHTML(`season:${se.id}`, se.pt)}<input type="text" data-season-pt="${se.id}" data-ptcanon id="sp-${se.id}" value="${se.pt}" autocomplete="off"${ptModeOf(`season:${se.id}`, se.pt) === 'rank' ? ' hidden' : ''}>${ptRankHTML(`season:${se.id}`, se.pt, false)}<span class="rkprev small" aria-live="polite">${ptModeOf(`season:${se.id}`, se.pt) === 'rank' ? `＝ ${se.pt}pt` : (se.pt >= 2000 ? `（${rankOf(se.pt)} ${rankRest(se.pt)}）` : '')}</span></label>
+          <div class="fl" style="grid-column:1/-1"><span class="label">シーズンの画像（好きな画像にできます。正方形に切り取ります）</span><span class="spicrow"><label class="btn ghost small" style="cursor:pointer" data-spicwrap>画像を選ぶ<input type="file" accept="image/*" data-season-pic="${se.id}" hidden></label>${se.pic ? `<button type="button" class="btn ghost small" data-spicx="${se.id}">${se.hero ? 'ヒーローの画像に戻す' : '画像を外す'}</button>` : ''}<span class="small" id="spmsg-${se.id}" role="status"></span></span></div>
           <label class="fl" style="grid-column:1/-1"><span class="label">開始日時（直すと、入る試合が日時で入れ替わります）</span><span class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" data-ssdate="${se.id}" id="ssd-${se.id}" value="${ymd(se.start)}" style="flex:1;min-width:0"><input type="time" data-ssdate="${se.id}" id="sst-${se.id}" value="${hmOf(se.start)}" style="flex:0 0 7em"></span><span class="small" id="sdmsg-${se.id}" role="status"></span></label></div>
         <div class="kpis" style="grid-template-columns:repeat(2,1fr)">
           <div class="kpi"><div class="label">${state === '開催終了' ? '最終pt' : '現在のpt'}</div><div class="v">${cur}<small>pt</small></div>${rankOf(cur) ? `<div class="small muted">${rankOf(cur)} ${rankRest(cur)}</div>` : ''}</div>
@@ -5052,7 +5077,7 @@ document.addEventListener('click', e => {
   tip.style.left = x + 'px'; tip.style.top = cy + 'px'; tip.style.setProperty('--ax', (half + cx - x) + 'px');
 }, true);
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-act],[data-own],[data-shmv],[data-shdrop],[data-ask],[data-del],[data-pick],[data-ptsign],[data-mptsign],[data-copy],[data-dup],[data-fillno],[data-unseason],[data-reseason],[data-outmode],[data-drill],[data-pickopen],[data-pickstage],[data-pickhero],[data-pickhx],[data-season-toggle],[data-swin],[data-schunk],[data-sgoal],[data-sgoalptx],[data-sgfold],[data-srange-reset],[data-srmode],[data-srwd],[data-srtb],[data-trendn],[data-trendall]');
+  const t = e.target.closest('[data-act],[data-own],[data-shmv],[data-shdrop],[data-ask],[data-del],[data-pick],[data-ptsign],[data-mptsign],[data-copy],[data-dup],[data-fillno],[data-unseason],[data-reseason],[data-outmode],[data-drill],[data-pickopen],[data-pickstage],[data-pickhero],[data-pickhx],[data-season-toggle],[data-swin],[data-schunk],[data-spicx],[data-sgoal],[data-sgoalptx],[data-sgfold],[data-srange-reset],[data-srmode],[data-srwd],[data-srtb],[data-trendn],[data-trendall]');
   if (!t) return;
   if (t.dataset.pickopen) { const v = $('#view-stats'); v.dataset.pick = v.dataset.pick === t.dataset.pickopen ? '' : t.dataset.pickopen; renderStats(); return; }
   if (t.dataset.pickhx !== undefined) {
@@ -5125,6 +5150,7 @@ document.addEventListener('click', e => {
   if (t.dataset.sgoal) { const se = seasonList().find(x => x.id === t.dataset.sgoal); if (se) { se.goal = +t.dataset.v; delete se.goalPt; persist(); renderSeason(); } return; }
   if (t.dataset.sgfold) { const se = seasonList().find(x => x.id === t.dataset.sgfold); if (se) { const folding = !se.goalFold; anchorPanel(t, folding, () => { se.goalFold = !se.goalFold; persist(); renderSeason(); }); } return; }
   if (t.dataset.sgoalptx) { const se = seasonList().find(x => x.id === t.dataset.sgoalptx); if (se) { delete se.goalPt; persist(); renderSeason(); } return; }
+  if (t.dataset.spicx) { const se = seasonList().find(x => x.id === t.dataset.spicx); if (se) { delete se.pic; persist(); renderSeason(); } return; }
   if (t.dataset.schunk) { seasonChunk[t.dataset.schunk] = +t.dataset.v; renderSeason(); return; }
   if (t.dataset.swin) { seasonWin[t.dataset.swin] = +t.dataset.v; renderSeason(); return; }
   if (t.dataset.srangeReset) { delete seasonRange[t.dataset.srangeReset]; renderSeason(); return; }
@@ -5387,7 +5413,7 @@ function viewLock() {
     .forEach(e => { if (!e.disabled) { e.disabled = true; e.title = 'フレンドのデータは見るだけです'; } });
 }
 ['#view-season', '#view-out', '#view-hist', '#view-stats'].forEach(q => { const el = document.querySelector(q); if (el) new MutationObserver(viewLock).observe(el, { childList: true, subtree: true }); });
-const VIEW_BLOCK = '[data-ptmode],[data-cardpick],[data-cardsug],[data-sshare],[data-mfedit],[data-act="mf-new"],[data-del],[data-ask],[data-unseason],[data-reseason],[data-mptsign],[data-act="season-new"],[data-act="season-start"],[data-act="season-del"],[data-act="season-del-yes"],[data-act="season-del-no"],[data-act="season-cancel"],[data-memo],[data-mdate],[data-season-pt],[data-season-name],[data-season-hero],[data-newhero],[id^="mpt-"]';
+const VIEW_BLOCK = '[data-season-pic],[data-spicx],[data-ptmode],[data-cardpick],[data-cardsug],[data-sshare],[data-mfedit],[data-act="mf-new"],[data-del],[data-ask],[data-unseason],[data-reseason],[data-mptsign],[data-act="season-new"],[data-act="season-start"],[data-act="season-del"],[data-act="season-del-yes"],[data-act="season-del-no"],[data-act="season-cancel"],[data-memo],[data-mdate],[data-season-pt],[data-season-name],[data-season-hero],[data-newhero],[id^="mpt-"]';
 document.addEventListener('click', e => { if (view.on && e.target.closest && e.target.closest(VIEW_BLOCK)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 ['input', 'change'].forEach(ev => document.addEventListener(ev, e => { if (view.on && e.target.closest && e.target.closest(VIEW_BLOCK)) e.stopImmediatePropagation(); }, true));
 document.addEventListener('change', e => { const t = e.target; if (t && (t.id === 'per-d1' || t.id === 'per-d2')) { const v = $('#view-stats'); v.dataset[t.id === 'per-d1' ? 'd1' : 'd2'] = t.value; renderStats(); } });
@@ -5405,7 +5431,7 @@ const FB_CONFIG = {
   messagingSenderId: "218597639060",
   appId: "1:218597639060:web:689f64e778237dd8a50581"
 };
-const APP_VER = '26-12-09-CV', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
+const APP_VER = '26-12-10-CX', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
 const syncS = { status: 'off', user: null, msg: '', err: false, busy: false, cm: null, at: 0, links: [], fmsg: '', ferr: false, joinCode: '', delAsk: '', fbusy: false };
 let FBA = null, syncApplying = false, syncTimer = null, syncLoading = null;
 function syncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; } catch (e) { return {}; } }
