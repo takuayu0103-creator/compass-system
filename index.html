@@ -1005,7 +1005,14 @@ const Core = (() => {
     for (let y = bot + Math.round(5 * sc); y < Math.min(H - th * 0.4, bot + 200 * sc); y++) {
       let n = 0;
       for (let x = x0; x < x1; x++) { const q = (y * W + x) * 4, mx = Math.max(D[q], D[q + 1], D[q + 2]), mn = Math.min(D[q], D[q + 1], D[q + 2]); if (mx - mn > 30 || mx < 150) n++; }
-      if (n > (x1 - x0) * 0.6) return [x0, y, x1, y + th];
+      if (n > (x1 - x0) * 0.6) {
+        // 左端を探す：ARボタンがない画面では、サムネが右にずれて（中央寄せで）表示されるため。色のある画素が縦に6割以上ある列が続き始める所を左端にする
+        const yb = Math.min(H, y + Math.round(th * 0.8)), col = x => { let c = 0; for (let yy = y; yy < yb; yy++) { const q = (yy * W + x) * 4, mx = Math.max(D[q], D[q + 1], D[q + 2]), mn = Math.min(D[q], D[q + 1], D[q + 2]); if (mx - mn > 30 || mx < 150) c++; } return c > (yb - y) * 0.6; };
+        const lim = Math.min(W - (x1 - x0), x0 + Math.round(200 * sc)), run = Math.max(3, Math.round(6 * sc));
+        let lx = x0;
+        for (let x = Math.max(0, x0 - Math.round(4 * sc)); x <= lim; x++) { let ok = true; for (let k = 0; k < run && ok; k++) ok = col(x + k); if (ok) { lx = x; break; } }
+        return [lx, y, lx + (x1 - x0), y + th];
+      }
     }
     return null;
   }
@@ -5431,7 +5438,7 @@ const FB_CONFIG = {
   messagingSenderId: "218597639060",
   appId: "1:218597639060:web:689f64e778237dd8a50581"
 };
-const APP_VER = '26-12-10-CX', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
+const APP_VER = '26-12-11-CY', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
 const syncS = { status: 'off', user: null, msg: '', err: false, busy: false, cm: null, at: 0, links: [], fmsg: '', ferr: false, joinCode: '', delAsk: '', fbusy: false };
 let FBA = null, syncApplying = false, syncTimer = null, syncLoading = null;
 function syncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; } catch (e) { return {}; } }
