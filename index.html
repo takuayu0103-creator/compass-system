@@ -5454,7 +5454,7 @@ const FB_CONFIG = {
   messagingSenderId: "218597639060",
   appId: "1:218597639060:web:689f64e778237dd8a50581"
 };
-const APP_VER = '26-12-12-DC', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
+const APP_VER = '26-12-12-DD', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
 const syncS = { status: 'off', user: null, msg: '', err: false, busy: false, cm: null, at: 0, links: [], fmsg: '', ferr: false, joinCode: '', delAsk: '', fbusy: false };
 let FBA = null, syncApplying = false, syncTimer = null, syncLoading = null;
 function syncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; } catch (e) { return {}; } }
@@ -6422,7 +6422,7 @@ function statAgg(parts, cfg, now, fix, hfix, cfix) {
     for (let k = 0; k < 6; k++) {
       const p = r[8 + k]; if (!Array.isArray(p)) continue; const h = heroCanon(name(p[0])); if (!h) continue;
       const band = Number.isFinite(p[1]) ? Math.min(10, Math.max(0, p[1] | 0)) : 10;
-      const x = bucket(d.h, band); let e = x.get(h); if (!e) { e = { n: 0, w: 0, cn: 0, cards: new Map(), mn: 0, med: new Map(), seen: new Set(), dk: new Map(), ms: new Map(), sn: 0 }; x.set(h, e); }
+      const x = bucket(d.h, band); let e = x.get(h); if (!e) { e = { n: 0, w: 0, cn: 0, cards: new Map(), mn: 0, med: new Map(), seen: new Set(), dk: new Map(), ms: new Map(), sn: 0, cnA: 0, cnE: 0, cA: new Map(), cE: new Map() }; x.set(h, e); }
       const pw = w !== 2 && (k < 3 ? 0 : 1) === side ? w === 1 : (w === 0);
       e.n++; if (pw) e.w++;
       // ステージ×ヒーロー（その試合の全員ぶん。引き分けは数えない）
@@ -6431,7 +6431,9 @@ function statAgg(parts, cfg, now, fix, hfix, cfix) {
       // 提供した本人と、その人の固定の味方は同じ人が何度も出てくるので、デッキ（メダル）が完全に同じなら1回だけ数える
       const mine = (k < 3 ? 0 : 1) === side && ((k % 3) === (r[7] | 0) || ((r[14] | 0) >> (k % 3)) & 1);
       const once = (tag, list) => { if (!mine) return true; const key = u + '|' + tag + '|' + (tag === 's' ? [...list] : [...new Set(list)]).sort().join(','); if (e.seen.has(key)) return false; e.seen.add(key); return true; };
-      if (cs.length && once('c', cs)) { e.cn++; for (const c of new Set(cs)) e.cards.set(c, (e.cards.get(c) || 0) + 1); }
+      if (cs.length && once('c', cs)) { e.cn++; for (const c of new Set(cs)) e.cards.set(c, (e.cards.get(c) || 0) + 1);
+        // 味方・敵の内訳（提供した人から見て。本人と固定の味方は、味方にも敵にも入れない）
+        const sd = (k < 3 ? 0 : 1) === side ? (mine ? 0 : 1) : 2; if (sd) { const m2 = sd === 1 ? e.cA : e.cE; if (sd === 1) e.cnA++; else e.cnE++; for (const c of new Set(cs)) m2.set(c, (m2.get(c) || 0) + 1); } }
       if (ms.length && once('m', ms)) { e.mn++; for (const i of new Set(ms)) e.med.set(i, (e.med.get(i) || 0) + 1); }
       // メダルのセット（3枠とも分かっている人だけ。同じ絵柄を重ねて付けた場合も区別する）
       if (ms.length === 3 && once('s', ms)) { e.sn++; const sk2 = [...ms].sort((a, b) => a - b).join(','); e.ms.set(sk2, (e.ms.get(sk2) || 0) + 1); }
@@ -6448,12 +6450,12 @@ function statAgg(parts, cfg, now, fix, hfix, cfix) {
     }
     }
   }
-  const out = new Map(), ids = []; let mxSize = 0;
+  const out = new Map(), ids = []; let mxSize = 0, sideCut = 0, sideDrop = 0;
   const bz = str => new TextEncoder().encode(str).length;
   for (const [k, d] of docs) {
     const ct = [], ci = new Map(), cidx = c => { let i = ci.get(c); if (i == null) { i = ct.length; ct.push(c); ci.set(c, i); } return i; };
     const h = {}, g = {};
-    for (const [b, hm] of d.h) { h[b] = {}; for (const [n, e] of hm) h[b][n] = [e.n, e.w, e.cn, [...e.cards].sort((a, b) => b[1] - a[1]).slice(0, 40).flatMap(([c, v]) => [cidx(c), v]), e.mn, [...e.med].flatMap(([i, v]) => [i, v]), [...e.dk].filter(([, q]) => q.n >= 2).sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([k, q]) => [...k.split('\t').map(cidx), q.n, q.w, q.us.size]), [...e.ms].filter(([, v]) => v >= 2).sort((a, b) => b[1] - a[1]).slice(0, 8).flatMap(([k, v]) => [...k.split(',').map(Number), v]), e.sn]; }
+    for (const [b, hm] of d.h) { h[b] = {}; for (const [n, e] of hm) { const T = [...e.cards].sort((a, b) => b[1] - a[1]).slice(0, 40); h[b][n] = [e.n, e.w, e.cn, T.flatMap(([c, v]) => [cidx(c), v]), e.mn, [...e.med].flatMap(([i, v]) => [i, v]), [...e.dk].filter(([, q]) => q.n >= 2).sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([k, q]) => [...k.split('\t').map(cidx), q.n, q.w, q.us.size]), [...e.ms].filter(([, v]) => v >= 2).sort((a, b) => b[1] - a[1]).slice(0, 8).flatMap(([k, v]) => [...k.split(',').map(Number), v]), e.sn, [e.cnA, e.cnE], T.map(([c]) => e.cA.get(c) || 0), T.map(([c]) => e.cE.get(c) || 0)]; } }
     for (const [b, gm] of d.g) { g[b] = {}; for (const [n, a] of gm) g[b][n] = a; }
     const gt = [], gi = new Map(), gidx = n => { let i = gi.get(n); if (i == null) { i = gt.length; gt.push(n); gi.set(n, i); } return i; }, gh = {};
     for (const [b, hm] of d.gh) { gh[b] = {}; for (const [h, sm] of hm) gh[b][h] = [...sm].flatMap(([n, a]) => [gidx(n), a[0], a[1]]); }
@@ -6461,8 +6463,11 @@ function statAgg(parts, cfg, now, fix, hfix, cfix) {
     for (const [b, m] of d.tc) { const arr = [...m].filter(([, a]) => a[0] >= 2).sort((x, y) => y[1][0] - x[1][0]).slice(0, b === 'x' ? 800 : 300); if (arr.length) tc[b] = arr.flatMap(([key, a]) => [...key.split('\t').map(tix), a[0], a[1]]); }
     // 1件は約1MBまで。大きすぎる時は、メダルのセット → カードを上位10枚まで → 編成、の順に減らす
     const obj = { c: ct, h, g, gt, gh, tt, tc }; let js = JSON.stringify(obj);
+    // 味方・敵の内訳は最初に減らす（上位20枚まで → 省く）。省いた件数は集計後に知らせる
+    if (bz(js) > 900000) { for (const bb of Object.values(h)) for (const r of Object.values(bb)) { r[10] = r[10].slice(0, 20); r[11] = r[11].slice(0, 20); } js = JSON.stringify(obj); sideCut++; }
+    if (bz(js) > 900000) { for (const bb of Object.values(h)) for (const r of Object.values(bb)) r.length = 9; js = JSON.stringify(obj); sideDrop++; sideCut--; }
     if (bz(js) > 900000) { for (const bb of Object.values(h)) for (const r of Object.values(bb)) { r[7] = []; r[8] = 0; } js = JSON.stringify(obj); }
-    if (bz(js) > 900000) { for (const bb of Object.values(h)) for (const r of Object.values(bb)) r[3] = r[3].slice(0, 20); js = JSON.stringify(obj); }
+    if (bz(js) > 900000) { for (const bb of Object.values(h)) for (const r of Object.values(bb)) { r[3] = r[3].slice(0, 20); if (r.length > 9) { r[10] = r[10].slice(0, 10); r[11] = r[11].slice(0, 10); } } js = JSON.stringify(obj); }
     if (bz(js) > 900000) { obj.tc = {}; js = JSON.stringify(obj); }
     if (bz(js) > mxSize) mxSize = bz(js);
     out.set(k, { t: now, n: d.fps.size, p: d.us.size, d: js });
@@ -6489,14 +6494,16 @@ function statAgg(parts, cfg, now, fix, hfix, cfix) {
         for (let k = 0; k < 6; k++) {
           const p = r[8 + k]; if (!Array.isArray(p)) continue; const h = heroCanon(name(p[0])); if (!h) continue;
           const band = Number.isFinite(p[1]) ? Math.min(10, Math.max(0, p[1] | 0)) : 10;
-          const x = bucket(d.h, band); let e = x.get(h); if (!e) { e = { n: 0, w: 0, cn: 0, cards: new Map(), mn: 0, med: new Map(), seen: new Set(), ms: new Map(), sn: 0 }; x.set(h, e); }
+          const x = bucket(d.h, band); let e = x.get(h); if (!e) { e = { n: 0, w: 0, cn: 0, cards: new Map(), mn: 0, med: new Map(), seen: new Set(), ms: new Map(), sn: 0, cnA: 0, cnE: 0, cA: new Map(), cE: new Map() }; x.set(h, e); }
           const pw = w !== 2 && (k < 3 ? 0 : 1) === side ? w === 1 : (w === 0);
           e.n++; if (pw) e.w++;
           if (stage && w !== 2) { const x2 = bucket(d.gh, band); let hm = x2.get(h); if (!hm) { hm = new Map(); x2.set(h, hm); } const a = hm.get(stage) || [0, 0]; a[0]++; if (pw) a[1]++; hm.set(stage, a); }
           const cs = Array.isArray(p[2]) ? p[2].map(name).map(cardCanon).filter(Boolean) : [], ms = Array.isArray(p[3]) ? p[3].filter(i => i >= 0 && i < 13) : [];
           const mine = (k < 3 ? 0 : 1) === side && ((k % 3) === (r[7] | 0) || ((r[14] | 0) >> (k % 3)) & 1);
           const once = (tag, list) => { if (!mine) return true; const kk = u + '|' + tag + '|' + (tag === 's' ? [...list] : [...new Set(list)]).sort().join(','); if (e.seen.has(kk)) return false; e.seen.add(kk); return true; };
-          if (cs.length && once('c', cs)) { e.cn++; for (const c of new Set(cs)) e.cards.set(c, (e.cards.get(c) || 0) + 1); }
+          if (cs.length && once('c', cs)) { e.cn++; for (const c of new Set(cs)) e.cards.set(c, (e.cards.get(c) || 0) + 1);
+        // 味方・敵の内訳（提供した人から見て。本人と固定の味方は、味方にも敵にも入れない）
+        const sd = (k < 3 ? 0 : 1) === side ? (mine ? 0 : 1) : 2; if (sd) { const m2 = sd === 1 ? e.cA : e.cE; if (sd === 1) e.cnA++; else e.cnE++; for (const c of new Set(cs)) m2.set(c, (m2.get(c) || 0) + 1); } }
           if (ms.length && once('m', ms)) { e.mn++; for (const i of new Set(ms)) e.med.set(i, (e.med.get(i) || 0) + 1); }
           // メダルのセット（3枠とも分かっている人だけ。同じ絵柄を重ねて付けた場合も区別する）
           if (ms.length === 3 && once('s', ms)) { e.sn++; const sk2 = [...ms].sort((a, b) => a - b).join(','); e.ms.set(sk2, (e.ms.get(sk2) || 0) + 1); }
@@ -6507,9 +6514,9 @@ function statAgg(parts, cfg, now, fix, hfix, cfix) {
   const bytesOf = str => new TextEncoder().encode(str).length;
   for (const [dk, d] of pd) {
     const minSet = d.pre ? 1 : 2;   // 日ごとは1日分の人数が少ないので、1人だけのセットも残す
-    const build = (cardLim, withGh) => {
+    const build = (cardLim, withGh, withSide) => {
       const ct = [], ci = new Map(), cidx = c => { let i = ci.get(c); if (i == null) { i = ct.length; ct.push(c); ci.set(c, i); } return i; }, h = {};
-      for (const [b, hm] of d.h) { h[b] = {}; for (const [n, e] of hm) h[b][n] = [e.n, e.w, e.cn, [...e.cards].sort((a, b) => b[1] - a[1]).slice(0, cardLim).flatMap(([c, v]) => [cidx(c), v]), e.mn, [...e.med].flatMap(([i, v]) => [i, v]), [], [...e.ms].filter(([, v]) => v >= minSet).sort((a, b) => b[1] - a[1]).slice(0, cardLim < 40 ? 3 : 8).flatMap(([k, v]) => [...k.split(',').map(Number), v]), e.sn]; }
+      for (const [b, hm] of d.h) { h[b] = {}; for (const [n, e] of hm) { const T = [...e.cards].sort((a, b) => b[1] - a[1]).slice(0, cardLim); h[b][n] = [e.n, e.w, e.cn, T.flatMap(([c, v]) => [cidx(c), v]), e.mn, [...e.med].flatMap(([i, v]) => [i, v]), [], [...e.ms].filter(([, v]) => v >= minSet).sort((a, b) => b[1] - a[1]).slice(0, cardLim < 40 ? 3 : 8).flatMap(([k, v]) => [...k.split(',').map(Number), v]), e.sn]; if (withSide) h[b][n].push([e.cnA, e.cnE], T.map(([c]) => e.cA.get(c) || 0), T.map(([c]) => e.cE.get(c) || 0)); } }
       const g = {}; for (const [b, gm] of d.g) { g[b] = {}; for (const [n, a] of gm) g[b][n] = a; }
       const gt = [], gi = new Map(), gidx = n => { let i = gi.get(n); if (i == null) { i = gt.length; gt.push(n); gi.set(n, i); } return i; }, gh = {};
       if (withGh) for (const [b, hm] of d.gh) { gh[b] = {}; for (const [hh, sm] of hm) gh[b][hh] = [...sm].flatMap(([n, a]) => [gidx(n), a[0], a[1]]); }
@@ -6517,9 +6524,10 @@ function statAgg(parts, cfg, now, fix, hfix, cfix) {
       return JSON.stringify(o);
     };
     // 1件は約1MBまで（日本語は1文字3バイトで数える）。大きすぎる時は、ヒーローごとのステージ勝率（ng:1）→カードを上位10枚まで（ng:2）の順に減らす
-    let js = build(40, true);
-    if (bytesOf(js) > 800000) js = build(40, false);
-    if (bytesOf(js) > 800000) js = build(10, false);
+    let js = build(40, true, true);
+    if (bytesOf(js) > 800000) { js = build(40, true, false); sideDrop++; }
+    if (bytesOf(js) > 800000) js = build(40, false, false);
+    if (bytesOf(js) > 800000) js = build(10, false, false);
     const sz = bytesOf(js); if (sz > mxSize) mxSize = sz;
     out.set('p_' + dk, { t: now, n: d.fps.size, p: d.us.size, d: js });
   }
@@ -6528,7 +6536,7 @@ function statAgg(parts, cfg, now, fix, hfix, cfix) {
   total = 0; for (const [k, d] of docs) if (k.endsWith('_a')) total += d.fps.size;
   const usedIds = [...out.keys()];
   // 1試合は「その対戦モード」と「全対戦モード」の2か所に入るので、足し合わせずに数える
-  const meta = { t: now, n: total, p: persons.size, d: JSON.stringify({ docs: usedIds, pk: [...pks].sort((a, b) => a - b), dk: [...dks].sort((a, b) => a - b), mx: mxSize, ss: ss.map(s => ({ id: s.id, start: s.start, name: s.name, custom: s.custom })), un: [...unk].sort((a, b) => b[1] - a[1]).slice(0, 40), am: [...am].map(([k, n]) => [...k.split('\t'), n]).sort((a, b) => b[2] - a[2]).slice(0, 40), sf: fix || {}, uh: [...uh].sort((a, b) => b[1] - a[1]).slice(0, 40), hf: hfix || {}, uc: [...uc].sort((a, b) => b[1] - a[1]).slice(0, 60), cf: cfix || {}, m2: merged }) };
+  const meta = { t: now, n: total, p: persons.size, d: JSON.stringify({ docs: usedIds, pk: [...pks].sort((a, b) => a - b), dk: [...dks].sort((a, b) => a - b), mx: mxSize, sc: sideCut, sdp: sideDrop, ss: ss.map(s => ({ id: s.id, start: s.start, name: s.name, custom: s.custom })), un: [...unk].sort((a, b) => b[1] - a[1]).slice(0, 40), am: [...am].map(([k, n]) => [...k.split('\t'), n]).sort((a, b) => b[2] - a[2]).slice(0, 40), sf: fix || {}, uh: [...uh].sort((a, b) => b[1] - a[1]).slice(0, 40), hf: hfix || {}, uc: [...uc].sort((a, b) => b[1] - a[1]).slice(0, 60), cf: cfix || {}, m2: merged }) };
   return { docs: out, meta };
 }
 async function statRun(manual) {
@@ -6571,7 +6579,7 @@ async function statRun(manual) {
     statS.cimg = imgs; statS.cimgV = md.cv | 0;
     await FBA.pubOutClear(outs);
     statS.docs.clear(); statS.meta = res.meta; statS.cfg = cfg;
-    statS.msg = `集計しました（${res.meta.p}人／${res.meta.n}試合）。期間・日ごとの集計は${[...res.docs.keys()].filter(k => /^p_/.test(k)).length}件、いちばん大きい1件は約${Math.round((md.mx || 0) / 1024)}KB（保存できる上限は約1000KB）。`;
+    statS.msg = `集計しました（${res.meta.p}人／${res.meta.n}試合）。期間・日ごとの集計は${[...res.docs.keys()].filter(k => /^p_/.test(k)).length}件、いちばん大きい1件は約${Math.round((md.mx || 0) / 1024)}KB（保存できる上限は約1000KB）。${md.sc || md.sdp ? `大きすぎたため、味方・敵の内訳を上位20枚に減らした集計が${md.sc | 0}件、省いた集計が${md.sdp | 0}件あります。` : ''}`;
   } catch (e) { statS.msg = '集計できませんでした：' + ((e && (e.code || e.message)) || ''); statS.merr = true; }
   statS.run = false; statRender();
 }
@@ -6773,11 +6781,15 @@ function statData(doc, band) {
   for (const b of new Set(bands)) {
     for (const [n, a] of Object.entries((o.h || {})[b] || {})) {
       let e = H.get(n); if (!e) { e = { k: n, n: 0, w: 0, cn: 0, cards: new Map(), mn: 0, med: new Map(), ms: new Map(), sn: 0 }; H.set(n, e); }
-      e.n += a[0]; e.w += a[1]; e.cn += a[2]; e.mn += a[4]; e.sn += a[8] || 0;
+      e.n += a[0]; e.w += a[1]; e.mn += a[4]; e.sn += a[8] || 0;
+      const sdi = statS.cside === 'ally' ? 0 : statS.cside === 'enemy' ? 1 : -1;
+      if (sdi < 0) e.cn += a[2];
+      else if (Array.isArray(a[9])) { e.cn += a[9][sdi] || 0; const v = a[10 + sdi] || []; for (let i = 0, j = 0; i < a[3].length && j < v.length; i += 2, j++) { const c = ct[a[3][i]]; if (c && v[j]) e.cards.set(c, (e.cards.get(c) || 0) + v[j]); } }
+      else if (a[2]) statS.sideMiss = true;   // 内訳がない集計（前の版の集計、または大きすぎて省いたもの）
       for (let i = 0; i + 3 < (a[7] || []).length; i += 4) { const k = a[7].slice(i, i + 3).join(','); e.ms.set(k, (e.ms.get(k) || 0) + a[7][i + 3]); }
       if (!e.dk) e.dk = new Map();
       for (const q of (a[6] || [])) { const cs = q.slice(0, 4).map(i => ct[i]); if (cs.some(x => !x)) continue; const k = cs.join('\t'), x = e.dk.get(k) || { c: cs, n: 0, w: 0, u: 0 }; x.n += q[4]; x.w += q[5]; x.u += q[6]; e.dk.set(k, x); }
-      for (let i = 0; i < a[3].length; i += 2) { const c = ct[a[3][i]]; if (c) e.cards.set(c, (e.cards.get(c) || 0) + a[3][i + 1]); }
+      if (sdi < 0) for (let i = 0; i < a[3].length; i += 2) { const c = ct[a[3][i]]; if (c) e.cards.set(c, (e.cards.get(c) || 0) + a[3][i + 1]); }
       for (let i = 0; i < a[5].length; i += 2) e.med.set(a[5][i], (e.med.get(a[5][i]) || 0) + a[5][i + 1]);
     }
     for (const [n, a] of Object.entries((o.g || {})[b] || {})) { const e = G.get(n) || { k: n, n: 0, w: 0 }; e.n += a[0]; e.w += a[1]; G.set(n, e); }
@@ -6828,6 +6840,7 @@ function statDataP(docs, band) {
 function statRender() { statRender0(); try { statsPost('view-stat'); } catch (e) {} }
 function statRender0() {
   const el = document.getElementById('view-stat'); if (!el) return;
+  statS.cside = el.dataset.cside || ''; statS.sideMiss = false;   // カードの使用率の「すべて／味方／敵」。statData がこれを見て人数・カードを選ぶ
   const keep = document.activeElement && document.activeElement.id;
   const admin = isAdmin() ? statAdminHTML() : '';
   const pubBox = `<div class="section"><div class="panel" id="pub-box-s">${pubHTML()}</div></div>`;
@@ -6938,7 +6951,7 @@ function statRender0() {
     <div class="section"><div class="panel"><div class="hhead"><h2>ヒーローの<select id="st-hv" class="hvsel" aria-label="表示する内容"><option value="use"${hv === 'use' ? ' selected' : ''}>使用率</option><option value="wr"${hv === 'wr' ? ' selected' : ''}>勝率</option></select></h2><div class="hsearch"><input id="st-hq" type="search" inputmode="search" autocomplete="off" placeholder="ヒーロー名で探す" aria-label="ヒーロー名で探す" value="${esc(hq0)}"><button type="button" class="hs-x" data-act="hq-clr" aria-label="検索をクリア"${hq0 ? '' : ' hidden'}>×</button><div class="hs-l" id="st-hsug"${HL.sug ? '' : ' hidden'}>${HL.sug}</div></div></div><p class="small muted" style="margin:0 0 6px">${hv === 'use' ? '使われた回数の多い順です。棒は1位を100%とした長さで、右の数字は「そのヒーローを使った回数／ヒーロー全体の回数」です。' : '勝率の高い順です。使用率は、ヒーロー全体のうち使われた割合です。棒の薄い帯と下の数字は、勝率の95%信頼区間（ウィルソン）です。'}${HL.nq ? '検索中は、全体の順位を左に出しています。' : ''}</p><div id="st-hlist">${hr || '<p class="small muted">この条件のデータはありません。</p>'}</div><div id="st-hmore">${HL.nq ? '' : more('h', D.H.length, lim('h'))}</div></div></div>
     ${PM ? '<div class="section"><div class="panel"><h2>編成の勝率</h2><p class="small muted" style="margin:0">期間の指定中は出せません（上の絞り込みの「期間」を「全期間」にすると出ます）。</p></div></div>' : compPanel}
     ${dkPanel}
-    <div class="section"><div class="panel"><h2>カードの使用率</h2>${hc ? pieToggle(s.el, 'stat', 'c') : ''}${hc ? `${hsel('st-hc', withC.length > 1 ? [allC, ...withC] : withC, hc.k, 'cn')}<p class="small muted" style="margin:8px 0 4px">${hc.all ? `すべてのヒーローを使っていた延べ${hc.cn}人のうち、そのカードを入れていた人の割合です（同じ人が複数のヒーローを使っていれば、ヒーローごとに1人と数えます）。` : `「${esc(dispName(hc.k))}」を使っていた${hc.cn}人のうち、そのカードを入れていた人の割合です。`}${hc.cn < STAT_THIN ? `<b>まだ${hc.cn}人なので参考程度です。</b>` : ''}</p>${pieOn(s.el, 'c') ? pieHTML(s.el, 'stat', 'c', cardRows.map(([c, v]) => ({ k: c, n: c, v, th: cardThumb('n:' + c) || (statS.cimg && statS.cimg.get(c)) || '' })), '枚') : ''}<div class="mlist"${pieOn(s.el, 'c') ? ' style="display:none"' : ''}>${cr}</div>${pieOn(s.el, 'c') ? '' : more('c', cardRows.length, lim('c'))}` : '<p class="small muted" style="margin:0">この条件では、カードの記録がありません。</p>'}</div></div>
+    <div class="section"><div class="panel"><h2>カードの使用率</h2><div class="row segs ptmodes" role="group" style="margin:6px 0">${[['', 'すべて'], ['ally', '味方'], ['enemy', '敵']].map(([v, t]) => `<button type="button" class="seg${statS.cside === v ? ' on' : ''}" data-act="st-cside" data-v="${v}" aria-pressed="${statS.cside === v}">${t}</button>`).join('')}</div>${statS.cside && statS.sideMiss ? '<p class="small muted" style="margin:4px 0">この条件の集計には、まだ味方・敵の内訳が入っていません（次の集計から入ります）。</p>' : ''}${hc ? pieToggle(s.el, 'stat', 'c') : ''}${hc ? `${hsel('st-hc', withC.length > 1 ? [allC, ...withC] : withC, hc.k, 'cn')}<p class="small muted" style="margin:8px 0 4px">${statS.cside === 'ally' ? '味方側（提供した本人と固定の味方を除く）で、' : statS.cside === 'enemy' ? '敵側で、' : ''}${hc.all ? `すべてのヒーローを使っていた延べ${hc.cn}人のうち、そのカードを入れていた人の割合です（同じ人が複数のヒーローを使っていれば、ヒーローごとに1人と数えます）。` : `「${esc(dispName(hc.k))}」を使っていた${hc.cn}人のうち、そのカードを入れていた人の割合です。`}${hc.cn < STAT_THIN ? `<b>まだ${hc.cn}人なので参考程度です。</b>` : ''}</p>${pieOn(s.el, 'c') ? pieHTML(s.el, 'stat', 'c', cardRows.map(([c, v]) => ({ k: c, n: c, v, th: cardThumb('n:' + c) || (statS.cimg && statS.cimg.get(c)) || '' })), '枚') : ''}<div class="mlist"${pieOn(s.el, 'c') ? ' style="display:none"' : ''}>${cr}</div>${pieOn(s.el, 'c') ? '' : more('c', cardRows.length, lim('c'))}` : '<p class="small muted" style="margin:0">この条件では、カードの記録がありません。</p>'}</div></div>
     <div class="section"><div class="panel"><h2>メダルの使用率</h2>${hm ? pieToggle(s.el, 'stat', 'm') : ''}${hm ? `${hsel('st-hm', withM, hm.k, 'mn')}<p class="small muted" style="margin:8px 0 4px">同じ絵柄は、何個付けていても1つと数えます。${hm.mn < STAT_THIN ? `<b>まだ${hm.mn}人なので参考程度です。</b>` : ''}</p>${pieOn(s.el, 'm') ? pieHTML(s.el, 'stat', 'm', medRows.map(([i, v]) => { const k = Core.MEDAL_KEYS[i]; return { k, n: MEDAL_NAME[k] || k, v, ic: MEDAL_IMG[k] || '' }; }), '個') : ''}<div class="mlist"${pieOn(s.el, 'm') ? ' style="display:none"' : ''}>${mr}</div>${msBox}` : '<p class="small muted" style="margin:0">この条件では、メダルの記録がありません。</p>'}</div></div>
     <div class="section"><div class="panel"><h2>ステージの勝率</h2>${hpick('st-hg', [{ k: '', t: '全ヒーロー' }].concat(hgList.map(e => ({ k: e.k, t: dispName(e.k) }))), hg)}<p class="small muted" style="margin:8px 0 6px">${hg ? `「${esc(dispName(hg))}」を使っていた人（味方・敵を含む全員）の、ステージごとの勝率です。` : '提供した人自身の、ステージごとの勝率です。'}</p>${gr || '<p class="small muted">この条件のデータはありません。</p>'}${more('g', GL.length, lim('g'))}`;
   }
@@ -7038,6 +7051,7 @@ document.addEventListener('click', e => {
     el.dataset.band = set.length ? set.sort((x, y) => x - y).join(',') : 'all'; statS.more = {}; statRender();
   }
   else if (a === 'hp-toggle') { const l = t.parentNode.querySelector('.hpick-l'); const open = l.hidden; document.querySelectorAll('.hpick-l').forEach(x => { x.hidden = true; }); l.hidden = !open; if (open) { const on = l.querySelector('.on'); if (on) l.scrollTop = Math.max(0, on.offsetTop - 40); } }
+  else if (a === 'st-cside') { const el = document.getElementById('view-stat'); el.dataset.cside = t.dataset.v; statS.more = {}; statRender(); }
   else if (a === 'hp-pick') { const m = { 'st-hc': 'hc', 'st-hm': 'hm', 'st-hg': 'hg', 'st-hd': 'hd' }, el = document.getElementById('view-stat'); el.dataset[m[t.dataset.id]] = t.dataset.v; statS.more = {}; statRender(); }
   else if (a === 'hq-pick' || a === 'hq-clr') { const el = document.getElementById('view-stat'), inp = document.getElementById('st-hq'); const v = a === 'hq-pick' ? t.dataset.v : ''; el.dataset.hq = v; if (inp) inp.value = v; hqUpdate(a === 'hq-pick'); }
   else if (a === 'cn-pick') { const el = document.getElementById('view-stat'); el.dataset.cn = el.dataset.cn === t.dataset.i ? '' : t.dataset.i; statRender(); }
