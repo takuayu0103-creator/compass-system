@@ -5442,7 +5442,7 @@ const FB_CONFIG = {
   messagingSenderId: "218597639060",
   appId: "1:218597639060:web:689f64e778237dd8a50581"
 };
-const APP_VER = '26-12-12-DA', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
+const APP_VER = '26-12-12-DB', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
 const syncS = { status: 'off', user: null, msg: '', err: false, busy: false, cm: null, at: 0, links: [], fmsg: '', ferr: false, joinCode: '', delAsk: '', fbusy: false };
 let FBA = null, syncApplying = false, syncTimer = null, syncLoading = null;
 function syncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; } catch (e) { return {}; } }
@@ -6218,7 +6218,8 @@ const STAT_THIN = 30, STAT_HOURS = 12, STAT_WAIT = 5 * 60000, PUB_PART = 800;
 const STAT_BANDS = ['A以下', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9'];
 const pubS = { on: false, loaded: false, busy: false, ask: false, msg: '', err: false };
 const statS = { cimg: null, cimgV: -1, meta: null, docs: new Map(), loading: false, err: '', run: false, cfg: null, msg: '', merr: false, more: {} };
-const isAdmin = () => !!(syncS.user && ADMIN_UIDS.includes(syncS.user.uid));
+// __STAT_BOT：GitHub Actionsの自動集計（管理用の鍵で動かす）。画面を持たないので、管理者として集計だけ行う
+const isAdmin = () => !!(window.__STAT_BOT || (syncS.user && ADMIN_UIDS.includes(syncS.user.uid)));
 // 色・背景を選べる人（管理者のほか、お礼などで開発者用の見た目を渡した人）。統計の管理機能は付かない
 const SKIN_UIDS = ['gjZDX30i4bW9Olpzc6pdws3oUsj2'];
 const canSkin = () => !!(syncS.user && (isAdmin() || SKIN_UIDS.includes(syncS.user.uid)));
@@ -6652,7 +6653,7 @@ function crefAdminHTML() {
   return h + list.map(e => `<div style="margin:8px 0"><div class="small"><b>${esc(e.n)}</b></div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:4px">${e.a.map(x => { const off = pd.img.has(x.h) || pd.uid.has(x.u); return `<span style="display:inline-flex;flex-direction:column;align-items:center;gap:2px"><button type="button" data-act="cref-img" data-h="${x.h}" title="${off ? '止めている（押すと戻す）' : '押すと止める'}" style="position:relative;padding:0;border:2px solid ${x.used && !off ? 'var(--win)' : 'transparent'};border-radius:5px;background:none;opacity:${off ? .3 : 1}"><img src="${x.url}" alt="" width="40" height="47" style="display:block;border-radius:3px">${crefMark(x, pd, 'c')}</button><span class="small" style="font-size:10px">${off ? '止め中' : (x.used ? '使用中' : '予備')}</span>${crefOkBtn(x, pd, 'c')}<button type="button" class="btn ghost" data-act="cref-uid" data-u="${x.u}" style="padding:0 6px;font-size:10px;min-height:0">${pd.uid.has(x.u) ? '人ごと解除' : '人ごと'}</button></span>`; }).join('')}</div></div>`).join('');
 }
 async function statAdminCheck() {
-  if (!isAdmin() || !FBA) return;
+  if (!isAdmin() || !FBA || window.__STAT_BOT) return;
   try {
     const [meta, outs] = await Promise.all([FBA.statGet('meta'), FBA.pubOutList()]);
     statS.meta = meta || statS.meta;
@@ -6978,7 +6979,7 @@ function statAdminHTML() {
   // 12月はヒーローのシーズンではなく、毎年「◯周年ありがとう」（3〜9周年で確認。◯＝年−2016）。選べるほか、名前は直接入力もできる（入力が優先）
   const rows = ss.map(s => { const yr = +s.id.slice(0, 4), mo = +s.id.slice(5), ann = mo === 12 && yr > 2016 ? `${yr - 2016}周年ありがとう` : '', isH = h => !!(HERO_ICON[h] || HERO_IX.has(ordNz(h))), free = s.name && !isH(s.name) && s.name !== ann ? s.name : ''; return `<div style="display:flex;flex-direction:column;gap:4px"><div class="row" style="flex-wrap:nowrap;gap:6px;align-items:center"><span class="small" style="flex:0 0 5.5em">${esc(s.id)}</span><input type="date" id="sa-d-${esc(s.id)}" value="${statMsDate(s.start)}" style="flex:0 0 9.5em"><select id="sa-n-${esc(s.id)}" style="flex:1;min-width:0"><option value="">（未設定）</option>${ann ? `<option value="${esc(ann)}"${ann === s.name ? ' selected' : ''}>「${esc(ann)}」</option>` : ''}${Object.keys(HERO_ICON).concat(s.name && isH(s.name) && !HERO_ICON[s.name] ? [s.name] : []).sort((x, y) => (HERO_IX.has(ordNz(x)) ? HERO_IX.get(ordNz(x)) : 1e4) - (HERO_IX.has(ordNz(y)) ? HERO_IX.get(ordNz(y)) : 1e4)).map(h => `<option value="${esc(h)}"${h === s.name ? ' selected' : ''}>${esc(dispName(h))}シーズン</option>`).join('')}</select></div><div class="row" style="flex-wrap:nowrap;gap:6px;align-items:center"><span style="flex:0 0 5.5em"></span><input type="text" id="sa-t-${esc(s.id)}" maxlength="30" value="${esc(free)}" placeholder="名前を直接入力" style="flex:1;min-width:0"></div></div>`; }).join('');
   return `<div class="section"><div class="panel"><h2>管理者用</h2>
-    <p class="small muted" style="margin:0">${m ? `最終の集計：${new Date(m.t).toLocaleString('ja-JP')}（${m.p}人／${m.n}試合）` : 'まだ集計していません'}。集計は、開いた時に${STAT_HOURS}時間以上たっていれば自動で行います。</p>
+    <p class="small muted" style="margin:0">${m ? `最終の集計：${new Date(m.t).toLocaleString('ja-JP')}（${m.p}人／${m.n}試合）` : 'まだ集計していません'}。集計は、毎日0時と12時に自動で行います（開いた時に${STAT_HOURS}時間以上たっていれば、その場でも行います）。</p>
     <div class="row"><button class="btn primary" data-act="stat-run"${statS.run || wait ? ' disabled' : ''}>今すぐ集計</button><span class="small muted">${wait ? '前の集計から5分たつと押せます' : ''}</span></div>${msg}
     ${md.m2 ? `<p class="small muted" style="margin:6px 0 0">名前の付け方が違うだけで重なっていた試合：${md.m2}件（1試合にまとめています）</p>` : ''}
     ${admSec('stage', 'ステージ名の修正', (md.un || []).filter(x => x[1] > 0).length, stageFixHTML(md))}
