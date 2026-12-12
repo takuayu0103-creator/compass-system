@@ -415,7 +415,7 @@ footer{margin-top:40px;font-size:.78rem;color:var(--muted);border-top:1px solid 
 }
 .medtbl{width:100%;border-collapse:collapse;font-size:.85rem}.medtbl th{text-align:left;font-weight:700;color:var(--muted);padding:4px 6px;border-bottom:1px solid var(--line,#444)}.medtbl td{padding:5px 6px;border-bottom:1px solid rgba(128,128,128,.18)}.medtbl .mic{display:flex;align-items:center;gap:6px;min-width:0}.medtbl .mic img{flex:0 0 auto}.medtbl .mic span{overflow-wrap:anywhere;line-height:1.3}.medtbl td{vertical-align:middle}.medtbl .mn{white-space:nowrap;width:1%}.medtbl .mn .avg{display:block;font-size:.75rem;color:var(--muted)}.medtbl th .thn{display:block;font-size:.72rem;font-weight:400}.medtbl .mn b{font-size:1rem}
 .btn.mon{background:var(--accent);color:var(--accent-ink);border-color:transparent}.dklist{display:flex;flex-direction:column;gap:10px;margin:6px 0}.dkrow{display:grid;grid-template-columns:2.2em auto 1fr;gap:2px 10px;align-items:center}.dkr{font-weight:800;color:var(--muted);text-align:right}.dkrow.thin{opacity:.55}.dkc{display:flex;gap:3px}.dkn{display:flex;flex-direction:column;line-height:1.3;font-size:.95rem}.dkn .cir{font-size:.75rem;color:var(--muted);font-weight:400}.dkt{grid-column:2/-1;display:flex;flex-direction:column;font-size:.78rem;line-height:1.45;color:var(--muted)}
-.mlist{display:flex;flex-direction:column;gap:2px}.mrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(36px,.7fr) auto;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid rgba(128,128,128,.18);font-size:.85rem}.mrow.thin{opacity:.5}.mrow .mh{display:flex;align-items:center;gap:6px;min-width:0}.mrow .pn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.mrow .pn.full{white-space:normal;overflow:visible;overflow-wrap:anywhere;line-height:1.3}.mrow .mnum{display:flex;flex-direction:column;align-items:flex-end;line-height:1.25;white-space:nowrap}.mrow .mnum .small{font-size:.72rem}.cthumb{width:30px;height:35px;border-radius:3px;object-fit:cover;flex:none;background:rgba(128,128,128,.2);display:inline-block}.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:8px}.citem{display:flex;gap:6px;align-items:center;min-width:0}.citem img,.citem .cthumb{width:40px;height:47px;border-radius:4px;object-fit:cover;flex:none}.citem .cin{display:flex;flex-direction:column;min-width:0;flex:1}.citem input{width:100%;min-width:0}.cnrow{display:flex;gap:4px;min-width:0}.cpick{flex:none;width:40px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-size:.8rem;cursor:pointer}
+.mlist{display:flex;flex-direction:column;gap:2px}.mrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(36px,.7fr) auto;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid rgba(128,128,128,.18);font-size:.85rem}.mrow.thin{opacity:.5}.mrow .mh{display:flex;align-items:center;gap:6px;min-width:0}.mrow .pn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.mrow .pn.full{white-space:normal;overflow:visible;overflow-wrap:anywhere;line-height:1.3}.mrow .mnum{display:flex;flex-direction:column;align-items:flex-end;line-height:1.25;white-space:nowrap}.mrow .mnum .small{font-size:.72rem}.mrow.wr4{grid-template-columns:minmax(0,1fr) minmax(28px,.5fr) auto 62px}.mrow.mhd{font-size:.68rem;color:var(--muted);padding:0;border:0}.mrow.mhd span{text-align:right}.cwr.hi b{color:#36a46a}.cwr.lo b{color:#e2585d}.cthumb{width:30px;height:35px;border-radius:3px;object-fit:cover;flex:none;background:rgba(128,128,128,.2);display:inline-block}.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:8px}.citem{display:flex;gap:6px;align-items:center;min-width:0}.citem img,.citem .cthumb{width:40px;height:47px;border-radius:4px;object-fit:cover;flex:none}.citem .cin{display:flex;flex-direction:column;min-width:0;flex:1}.citem input{width:100%;min-width:0}.cnrow{display:flex;gap:4px;min-width:0}.cpick{flex:none;width:40px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-size:.8rem;cursor:pointer}
 .cpbox{max-width:560px;max-height:calc(100vh - 32px);display:flex;flex-direction:column}.cphead{display:flex;gap:10px;align-items:center}.cphead img{width:48px;height:56px;border-radius:6px;object-fit:cover;flex:none}
 .cplist{overflow-y:auto;flex:1;min-height:200px;display:flex;flex-direction:column;gap:4px;padding-right:2px}.cplist button{font:inherit;text-align:left;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;display:flex;gap:8px;align-items:center}
 .goalbox{margin:8px 0}
@@ -3260,34 +3260,45 @@ function medalPanelHTML(list, el) {
 function cardPanelHTML(list, el) {
   const P = { ui: '' };
   const byHero = new Map();
+  // 切り替え：味方だけ／敵だけ（cside）、シーズン中だけ／シーズン外だけ（csea）
+  const cside = el.dataset.cside || '', csea = el.dataset.csea || '';
+  const inSea = m => m.mode === ARENA && !m.noSeason && !!seasonOfAt(m.at);
   for (const m of list) {
     if (!m.cards) continue;
-    const fxs = fxSlots(m);
+    if (csea && (csea === 'in') !== inSea(m)) continue;
+    if (cside && m.noSide) continue;   // 自分の側が分からない試合は、味方・敵を分けられないので「すべて」の時だけ数える
+    const fxs = fxSlots(m), res = matchResult(m);
     for (const side of ['blue', 'red']) (m.cards[side] || []).forEach((row, i) => {
       if (side === m.side && (i === m.idx || fxs.includes(i))) return;
+      if (cside && (cside === 'ally') !== (side === m.side)) return;
       const h = (side === 'blue' ? m.blue : m.red)[i];
       if (!row || h == null || h === EMPTY) return;
       const ks = new Set(row.filter(Boolean).map(cardKey)); if (!ks.size) return;
-      const k = String(h); if (!byHero.has(k)) byHero.set(k, { h, rs: [] }); byHero.get(k).rs.push(ks);
+      // 勝率：そのカードを入れていた人のチームが勝ったか（味方なら自分の勝ち、敵なら自分の負け）。引き分け・不明・側が分からない試合は数えない
+      const w = m.noSide || (res !== 'w' && res !== 'l') ? null : ((res === 'w') === (side === m.side) ? 1 : 0);
+      const k = String(h); if (!byHero.has(k)) byHero.set(k, { h, rs: [] }); byHero.get(k).rs.push({ ks, w });
     });
   }
+  const segs = (key, opts) => `<div class="row segs ptmodes" role="group" style="margin:6px 0">${opts.map(([v, t]) => `<button type="button" class="seg${(el.dataset[key] || '') === v ? ' on' : ''}" data-act="card-seg" data-k="${key}" data-v="${v}" aria-pressed="${(el.dataset[key] || '') === v}">${t}</button>`).join('')}</div>`;
+  P.ui = segs('cside', [['', 'すべて'], ['ally', '味方'], ['enemy', '敵']]) + segs('csea', [['', 'すべて'], ['in', 'シーズン'], ['out', 'シーズン外']]);
   if (!byHero.size) return `<div class="section"><div class="panel"><h2>カード</h2>${P.ui}<div class="nudge"><b>カードの記録が、この条件ではまだありません</b><p>カードは、新しく読み込んだ試合から記録されます。前に登録した試合は、同じスクショをもう一度「読み込み」に入れると書き足せます。</p><div class="row"><button class="btn ghost" data-act="go-add">読み込みへ移る</button></div></div><p class="small muted" style="margin:8px 0 0;display:none">この条件では、カードが記録された試合がまだありません。カードは、新しく読み込んだ試合から記録されます。前に読み込んだ試合は、同じスクショをもう一度「読み込み」に入れると書き足せます。</p></div></div>`;
   const heroes = [...byHero.values()].sort((a, b) => heroOrd(a.h) - heroOrd(b.h) || b.rs.length - a.rs.length);
   const top = [...heroes].sort((a, b) => b.rs.length - a.rs.length)[0];
   const isAll = el.dataset.ch === '__all' && heroes.length > 1, allRs = heroes.flatMap(x => x.rs);
   const cur = isAll ? '__all' : byHero.has(String(el.dataset.ch)) ? String(el.dataset.ch) : String(top.h);
   const o = isAll ? { h: null, rs: allRs } : byHero.get(cur), recs = o.rs, THIN = 5, N = recs.length;
-  const cnt = new Map(); for (const ks of recs) for (const k of ks) cnt.set(k, (cnt.get(k) || 0) + 1);
+  const cnt = new Map(), wl = new Map(); for (const { ks, w } of recs) for (const k of ks) { cnt.set(k, (cnt.get(k) || 0) + 1); if (w != null) { const x = wl.get(k) || [0, 0]; x[w ? 0 : 1]++; wl.set(k, x); } }
   const rows = [...cnt.entries()].sort((a, b) => b[1] - a[1]), all = el.dataset.cardAll === '1', shown = all ? rows : rows.slice(0, 10);
+  const wrCell = k => { const [a, b] = wl.get(k) || [0, 0]; if (!(a + b)) return '<span class="mnum cwr"><b>―</b></span>'; const p = a / (a + b) * 100; return `<span class="mnum cwr ${p >= 50 ? 'hi' : 'lo'}"><b>${p.toFixed(1)}%</b><span class="small muted">${a}勝${b}敗</span></span>`; };
   const unnamed = rows.filter(([k]) => !k.startsWith('n:')).length;
   const bar = p => `<div class="mbar${N < THIN ? ' thin' : ''}"><i style="width:${p}%"></i></div>`;
   return `<div class="section"><div class="panel"><h2>カード</h2>${cardUnnamedN() ? `<div class="nudge"><b>名前のないカードが ${cardUnnamedN()}枚 あります</b><p>名前が付いていないカードは、下の表で「名前なし」になってしまい、どのカードか分かりません。名前を付けると、ここに名前が出ます。</p><div class="row"><button class="btn primary" data-act="go-cardnames">名前を付けに行く</button></div></div>` : ''}${P.ui}${pieToggle(el, 'stats', 'c')}
-    <p class="small muted" style="margin:8px 0 8px">自分・連携フレンド・固定メンバーを除く、味方と敵の全員が対象です。同じカードは1人1回と数えます。</p>
+    <p class="small muted" style="margin:8px 0 8px">自分・連携フレンド・固定メンバーを除く、${({ ally: '味方', enemy: '敵' })[cside] || '味方と敵'}の全員が対象です。同じカードは1人1回と数えます。</p>
     <label class="fl"><span class="label">ヒーロー</span><select id="mdl-pick" data-kind="ch">${heroes.length > 1 ? `<option value="__all"${isAll ? ' selected' : ''}>全ヒーロー（延べ${allRs.length}人）</option>` : ''}${heroes.map(x => `<option value="${esc(String(x.h))}"${String(x.h) === cur ? ' selected' : ''}>${esc(heroName(x.h))}（${x.rs.length}人）</option>`).join('')}</select></label>
     <p class="small muted" style="margin:8px 0 4px">${isAll ? `すべてのヒーローを使っていた延べ${N}人のうち、そのカードを入れていた人の割合です（同じ人が複数のヒーローを使っていれば、ヒーローごとに1人と数えます）。` : `「${esc(heroName(o.h))}」を使っていた${N}人のうち、そのカードを入れていた人の割合です。`}${N < THIN ? `<b>まだ${N}人なので参考程度です。</b>` : ''}</p>
-    ${pieOn(el, 'c') ? pieHTML(el, 'stats', 'c', rows.map(([k, n]) => ({ k, n: cardLabel(k), v: n, th: cardThumb(k) || '' })), '枚') : ''}<div class="mlist"${pieOn(el, 'c') ? ' style="display:none"' : ''}>${shown.map(([k, n]) => { const p = pct2(n, N), u = cardThumb(k); return `<div class="mrow${N < THIN ? ' thin' : ''}"><span class="mh">${u ? `<img class="cthumb" src="${u}" alt="">` : '<span class="cthumb"></span>'}<span class="pn${k.startsWith('n:') ? '' : ' muted'}">${esc(cardLabel(k))}</span></span>${bar(p)}<span class="mnum"><b>${f2(p)}%</b><span class="small muted">${n}/${N}人</span></span></div>`; }).join('')}</div>
+    ${pieOn(el, 'c') ? pieHTML(el, 'stats', 'c', rows.map(([k, n]) => ({ k, n: cardLabel(k), v: n, th: cardThumb(k) || '' })), '枚') : ''}<div class="mlist"${pieOn(el, 'c') ? ' style="display:none"' : ''}><div class="mrow wr4 mhd"><span></span><span></span><span>使用率</span><span>勝率</span></div>${shown.map(([k, n]) => { const p = pct2(n, N), u = cardThumb(k); return `<div class="mrow wr4${N < THIN ? ' thin' : ''}"><span class="mh">${u ? `<img class="cthumb" src="${u}" alt="">` : '<span class="cthumb"></span>'}<span class="pn${k.startsWith('n:') ? '' : ' muted'}">${esc(cardLabel(k))}</span></span>${bar(p)}<span class="mnum"><b>${f2(p)}%</b><span class="small muted">${n}/${N}人</span></span>${wrCell(k)}</div>`; }).join('')}</div>
     ${rows.length > 10 && !pieOn(el, 'c') ? `<div class="row"><button class="btn ghost" data-act="card-all">${all ? '上位10枚だけにする' : `全${rows.length}枚を表示`}</button></div>` : ''}
-    <p class="small muted" style="margin:6px 0 0">1人4枚なので、合計は100%になりません。${N < THIN ? `${THIN}人未満のヒーローは全体が薄く表示されます。` : ''}${unnamed && !view.on ? `名前のないカードが${unnamed}枚あります。名前は「データ」タブの「カードの名前」で付けられます。` : ''}</p></div></div>`;
+    <p class="small muted" style="margin:6px 0 0">勝率は、そのカードを入れていた人のチームが勝った割合です（味方なら自分の勝ち、敵なら自分の負け）。1人4枚なので、使用率の合計は100%になりません。${N < THIN ? `${THIN}人未満のヒーローは全体が薄く表示されます。` : ''}${unnamed && !view.on ? `名前のないカードが${unnamed}枚あります。名前は「データ」タブの「カードの名前」で付けられます。` : ''}</p></div></div>`;
 }
 function medalHTML(list) {
   const nm = list.filter(m => m.medals).length;
@@ -5149,6 +5160,7 @@ document.addEventListener('click', e => {
   if (act === 'recent-more') { anchorPanel(t, false, () => { sv.dataset.recent = Math.max(20, +(sv.dataset.recent || 20)) + 20; renderStats(); }); return; }
   if (act === 'recent-reset') { anchorPanel(t, true, () => { sv.dataset.recent = 20; renderStats(); }); return; }
   if (perAct(act, t) || pieAct(act, t)) return;
+  if (act === 'card-seg') { sv.dataset[t.dataset.k] = t.dataset.v; renderStats(); return; }
   if (act === 'card-all') { anchorPanel(t, sv.dataset.cardAll === '1', () => { sv.dataset.cardAll = sv.dataset.cardAll === '1' ? '' : '1'; renderStats(); }); return; }
   if (act === 'card-more') { const d = $('#view-data'); d.dataset.cardLim = String(+(d.dataset.cardLim || 60) + 60); renderData(); return; }
   if (act === 'mdl-all') { anchorPanel(t, sv.dataset.mAll === '1', () => { sv.dataset.mAll = sv.dataset.mAll === '1' ? '' : '1'; renderStats(); }); return; }
@@ -5442,7 +5454,7 @@ const FB_CONFIG = {
   messagingSenderId: "218597639060",
   appId: "1:218597639060:web:689f64e778237dd8a50581"
 };
-const APP_VER = '26-12-12-DB', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
+const APP_VER = '26-12-12-DC', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
 const syncS = { status: 'off', user: null, msg: '', err: false, busy: false, cm: null, at: 0, links: [], fmsg: '', ferr: false, joinCode: '', delAsk: '', fbusy: false };
 let FBA = null, syncApplying = false, syncTimer = null, syncLoading = null;
 function syncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; } catch (e) { return {}; } }
