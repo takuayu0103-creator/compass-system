@@ -4608,6 +4608,44 @@ function cardNameHTML(el) {
 }
 // 上の説明は、試合を1つも登録していない間だけ出す
 function headIntro() { document.body.classList.toggle('hasdata', !!(db && db.matches && db.matches.length)); }
+// スプレッドシート用書き出し（全試合を1行ずつ。TSVコピーとCSV保存で同じ列を使う）
+function exportRows() {
+  const pc = ptCalc();
+  const pad = (a, n) => Array.from({ length: n }, (_, i) => a && a[i] != null ? a[i] : '');
+  const medalName = v => v == null ? '' : (MEDAL_NAME[Core.MEDAL_KEYS[v]] || '');
+  const cardName = id => { const c = (db.cards || []).find(x => x.id === id); return c ? (c.name || '') : ''; };
+  const dt = at => { const d = new Date(at), z = n => String(n).padStart(2, '0'); return isNaN(d) ? '' : `${d.getFullYear()}/${z(d.getMonth() + 1)}/${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
+  const head = ['試合ID', '日時', 'シーズン', '対戦モード', '固定／野良', '勝敗', '自チームスコア', '敵チームスコア', '自分のヒーロー', '味方ヒーロー1', '味方ヒーロー2', '敵ヒーロー1', '敵ヒーロー2', '敵ヒーロー3', 'ステージ', '自分のランク', '味方ランク1', '味方ランク2', '敵ランク1', '敵ランク2', '敵ランク3', '自分のメダル1', '自分のメダル2', '自分のメダル3', '自分のカード1', '自分のカード2', '自分のカード3', '自分のカード4', 'pt増減', '試合後pt', 'メモ'];
+  const rows = [...db.matches].sort((a, b) => (a.at || 0) - (b.at || 0)).map(m => {
+    const ownSide = m.side, enemySide = ownSide === 'blue' ? 'red' : 'blue';
+    const ownTeam = m[ownSide] || [], enemyTeam = m[enemySide] || [];
+    const allyIdx = ownTeam.map((_, i) => i).filter(i => i !== m.idx);
+    const ownRanks = (m.ranks && m.ranks[ownSide]) || [], enemyRanks = (m.ranks && m.ranks[enemySide]) || [];
+    const ownMedals = (m.medals && m.medals[ownSide] && m.medals[ownSide][m.idx]) || [];
+    const ownCards = (m.cards && m.cards[ownSide] && m.cards[ownSide][m.idx]) || [];
+    const se = m.mode === ARENA && !m.noSeason ? seasonOfAt(m.at) : null;
+    const pt = pc[m.id] || {};
+    return [
+      m.id || '', dt(m.at), se ? (se.name || 'シーズン') : (m.mode === ARENA ? 'シーズン外' : ''), m.mode || '',
+      fxSlots(m).length ? '固定' : '野良', RES_LABEL[matchResult(m)] || '',
+      ownSide === 'blue' ? m.b : m.r, ownSide === 'blue' ? m.r : m.b,
+      heroName(mineOf(m)), ...pad(allyIdx.map(i => heroName(ownTeam[i])), 2), ...pad(enemyTeam.map(heroName), 3),
+      stageName(m.stage), m.rank || ownRanks[m.idx] || '', ...pad(allyIdx.map(i => ownRanks[i] || ''), 2), ...pad(enemyRanks, 3),
+      ...pad(ownMedals.map(medalName), 3), ...pad(ownCards.map(cardName), 4),
+      pt.d != null ? pt.d : '', pt.after != null ? pt.after : (typeof m.ptAfter === 'number' ? m.ptAfter : ''), m.memo || ''
+    ];
+  });
+  return [head, ...rows];
+}
+function exportText(kind) {
+  const cell = v => {
+    const t = v == null ? '' : String(v);
+    return kind === 'csv'
+      ? (/["\r\n,]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t)
+      : t.replace(/[\t\r\n]+/g, ' ');
+  };
+  return exportRows().map(r => r.map(cell).join(kind === 'csv' ? ',' : '\t')).join(kind === 'csv' ? '\r\n' : '\n');
+}
 function renderData() {
   renderData0();
 }
@@ -4619,6 +4657,10 @@ function renderData0() {
   el.innerHTML = `
   <div class="section"><div class="panel" id="sync-box">${syncHTML()}</div></div>
   <div class="section"><div class="panel" id="pub-box-d">${pubHTML(true)}</div></div>
+  <div class="section"><div class="panel"><h2>スプレッドシート用に書き出す</h2>
+    <p class="small muted" style="margin:0">全${db.matches.length}試合を、1試合1行で書き出します。日時・勝敗・対戦モード・固定／野良・自分／味方／敵のヒーロー・ステージ・ランク・自分のメダルとカード・pt・メモが入ります。「TSVをコピー」はGoogleスプレッドシートやExcelにそのまま貼り付けられます。これは集計用の書き出しで、復元には使えません（復元用は下のバックアップです）。</p>
+    <div class="row"><button class="btn" data-act="export-tsv">TSVをコピー</button><button class="btn ghost" data-act="export-csv">CSVを保存</button><span class="small muted" id="export-msg"></span></div>
+  </div></div>
   <div class="section"><div class="panel"><h2>バックアップ</h2>
     <p class="small muted" style="margin:0">記録はこのブラウザの中にだけあります。ブラウザのデータを消すと戦績も消えるので、ときどき下の文字列をコピーしてメモ帳などに保存してください。</p>
     <textarea id="backup-out" readonly aria-label="バックアップ用の文字列" placeholder="「コピー」を押すと、ここにバックアップの文字列が入ります"></textarea>
@@ -4690,7 +4732,7 @@ function renderGuide() {
       <li><b>シーズン外：</b>フリーバトルやカスタムバトル、シーズン期間外のバトルアリーナなど、シーズンptに入らない試合です。試合ごとにメモを書けます。</li>
       <li><b>統計：</b>提供に同意した人の試合をまとめた、みんなの統計です。「絞り込み」は最初は閉じていて、押すと開きます（条件を変えている時は「変更中」と出ます）。シーズン（「全期間」「シーズン外」「各シーズン」から選べます）・ランク（複数選べます）・対戦モードごとに、ヒーローの使用率と勝率、ヒーローごとのカードとメダルの使用率、ステージの勝率を見られます。ヒーローの欄は「使用率」と「勝率」を切り替えられ、使用率ではn回/全体の回数も出ます。上の「最終更新」と、カード・メダルの「何人中何人」で、集計の新しさと元の人数を確かめられます。同じ試合は1回だけ数え、自分とフレンド連携した固定の仲間のデッキが同じ時も1回にまとめます。「デッキの勝率」では、ヒーローを選ぶと、カード4枚の組み合わせごとの勝率・試合数・計人数が、勝率の高い順（1位から）に出ます。カード名は1枚ずつ縦に並びます（4枚とも名前が分かっていて、2試合以上あるデッキだけ。引き分けは数えません。「期間ごと」の指定中は出ません）。タブの下の「目次」で欄に飛べ、欄の名前の横の「▲」で閉じたり開いたりできます。カードの絵は、提供者から送られた小さな切り抜きも使います。絞り込みの「期間」で、「25日区切り」（毎月25日〜翌月24日を1期間として、1ヶ月・3ヶ月・6ヶ月・1年、または1ヶ月刻みで好きな長さ。◀▶で前後に移動）と、「日付を指定」（カレンダーで開始日を選び、終了日は開始日から31日以内。1日ごとの集計を足して見ます）を選べます。ヒーロー・カード・メダル・ステージの表が、その期間の数字になります。デッキと編成の勝率は、期間の指定中は出せません。期間の指定中は、シーズンの内外と対戦モードを、期間の下の欄で選びます。日ごとの集計は人数が少ない日があるので、細かい項目（カード・メダルのセット）は少なめに出ることがあります。メダルの使用率の下には、メダルのセット（3つの組み合わせ）の使用率も出ます（3つとも分かっている人のうち、2人以上が付けていたセットを、多い順に8つまで）。提供するかどうかは、統計タブかデータタブで選べます（最初は「提供しない」）。</li>
       <li><b>履歴：</b>登録した全試合を、新しい順に見られます。ヒーロー・ステージ・対戦モード・敵ヒーロー・自分のランクで絞り込めます。「除外するヒーロー」を選ぶと、そのヒーローを使った試合を外して見られます。試合の削除もここでできます（削除は元に戻せません）。</li>
-      <li><b>データ：</b>ログイン、フレンド連携、バックアップと復元、ヒーロー名の修正、覚えた自分の名前の確認と削除、カードの名前付け、（背景・色は、ヘッダーの「デザイン」から）、全データの削除があります。</li>
+      <li><b>データ：</b>ログイン、フレンド連携、スプレッドシート用書き出し（TSVコピー・CSV保存）、バックアップと復元、ヒーロー名の修正、覚えた自分の名前の確認と削除、カードの名前付け、（背景・色は、ヘッダーの「デザイン」から）、全データの削除があります。</li>
     </ul>`)}
   ${acc('3. フレンド連携', `
     <p>連携すると、お互いの戦績を見られます（見るだけで、編集はできません）。メモは共有されません。どちらからでも、いつでも解除できます。</p>
@@ -5247,6 +5289,34 @@ document.addEventListener('click', e => {
       const d = new Date(), z = n => String(n).padStart(2, '0');
       const name = `compass-backup-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.json`;
       const url = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' }));
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      m.textContent = `${name} を保存しました（${db.matches.length}試合）。ダウンロードフォルダを見てください`;
+    } catch (_) { m.textContent = 'ファイルを保存できませんでした。ブラウザ（Chromeなど）で開き直してください'; }
+  } else if (act === 'export-tsv') {
+    const m = $('#export-msg');
+    if (!db.matches.length) { m.textContent = '書き出す試合がありません'; }
+    else {
+      const text = exportText('tsv');
+      const done = () => { m.textContent = `${db.matches.length}試合をコピーしました。スプレッドシートに貼り付けてください`; };
+      const ng = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+        ta.remove();
+        if (ok) done(); else m.textContent = 'コピーできませんでした。「CSVを保存」を使ってください';
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, ng);
+      else ng();
+    }
+  } else if (act === 'export-csv') {
+    const m = $('#export-msg');
+    if (!db.matches.length) { m.textContent = '書き出す試合がありません'; }
+    else try {
+      const d = new Date(), z = n => String(n).padStart(2, '0');
+      const name = `compass-matches-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.csv`;
+      const url = URL.createObjectURL(new Blob(['\ufeff' + exportText('csv')], { type: 'text/csv;charset=utf-8' }));
       const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       m.textContent = `${name} を保存しました（${db.matches.length}試合）。ダウンロードフォルダを見てください`;
