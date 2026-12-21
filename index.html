@@ -4506,7 +4506,7 @@ function outRow(m) {
 }
 
 // 履歴の絞り込み（分析からのドリルダウンでも使う）。値は #view-hist の data-hf-○○ に入れる
-const HF_KEYS = ['hero', 'xhero', 'stage', 'mode', 'enemy', 'rank', 'pty'];
+const HF_KEYS = ['hero', 'xhero', 'stage', 'mode', 'enemy', 'rank', 'pty', 'nork'];
 const hfGet = () => { const el = $('#view-hist'), f = {}; for (const k of HF_KEYS) { const v = el.dataset['hf' + k[0].toUpperCase() + k.slice(1)]; if (v) f[k] = v; } return f; };
 function hfSet(f) { const el = $('#view-hist'); for (const k of HF_KEYS) { const key = 'hf' + k[0].toUpperCase() + k.slice(1); if (f[k]) el.dataset[key] = f[k]; else delete el.dataset[key]; } }
 const hfTest = {
@@ -4517,7 +4517,10 @@ const hfTest = {
   enemy: (m, v) => enemiesOf(m).some(x => String(x) === v),
   rank: (m, v) => m.rank === v,
   pty: (m, v) => (fxSlots(m).length > 0) === (v === 'fx'),   // 固定（固定メンバー・連携フレンドが味方にいた試合）／野良
+  nork: (m, v) => (rankMiss(m) > 0) === (v === 'miss'),   // ランクが読み取れていない人がいる試合
 };
+// ランクが読み取れていない人数（ヒーローがいる枠のうち、ランクがない人。自分は m.rank も見る）
+const rankMiss = m => { let n = 0; for (const sd of ['blue', 'red']) (m[sd] || []).forEach((h, i) => { if (h == null || h === EMPTY) return; const me = !m.noSide && sd === m.side && i === m.idx; if (!((me && m.rank) || (m.ranks && m.ranks[sd] && m.ranks[sd][i]))) n++; }); return n; };
 const hfMatch = (m, f, skip) => HF_KEYS.every(k => k === skip || !f[k] || hfTest[k](m, f[k]));
 // 履歴の1試合ぶん：味方と相手の6人が持っていた、カード4枚ずつ（カードを読み取れた試合だけ）
 const hasCards = m => !!(m.cards && ['blue', 'red'].some(sd => (m.cards[sd] || []).some(Boolean)));
@@ -4568,8 +4571,9 @@ function renderHist() {
       ${sel('enemy', '敵ヒーロー', m => enemiesOf(m), hname)}
       ${sel('rank', '自分のランク', m => [m.rank], x => x)}
       ${sel('pty', '固定／野良', m => [fxSlots(m).length > 0 ? 'fx' : 'solo'], x => x === 'fx' ? '固定' : '野良')}
+      ${sel('nork', 'ランクの読み取り', m => [rankMiss(m) ? 'miss' : 'ok'], x => x === 'miss' ? '読み取れていない人がいる' : '全員読み取れている')}
     </div>
-    ${active.length ? `<div class="hfbar"><span class="small muted">絞り込み中：</span>${active.map(k => `<span class="hfchip">${esc({ hero: '使用', xhero: '除外', stage: 'ステージ', mode: '対戦モード', enemy: '敵', rank: 'ランク', pty: '固定／野良' }[k])}：${esc(k === 'xhero' ? f[k].split(',').map(heroName).join('、') : k === 'hero' || k === 'enemy' ? heroName(f[k]) : k === 'stage' ? stageName(f[k]) : k === 'pty' ? (f[k] === 'fx' ? '固定' : '野良') : f[k])}</span>`).join('')}<button class="btn ghost small" data-act="hf-clear">解除</button></div>` : ''}
+    ${active.length ? `<div class="hfbar"><span class="small muted">絞り込み中：</span>${active.map(k => `<span class="hfchip">${esc({ hero: '使用', xhero: '除外', stage: 'ステージ', mode: '対戦モード', enemy: '敵', rank: 'ランク', pty: '固定／野良', nork: 'ランク' }[k])}：${esc(k === 'xhero' ? f[k].split(',').map(heroName).join('、') : k === 'hero' || k === 'enemy' ? heroName(f[k]) : k === 'stage' ? stageName(f[k]) : k === 'pty' ? (f[k] === 'fx' ? '固定' : '野良') : k === 'nork' ? (f[k] === 'miss' ? '読み取れていない人がいる' : '全員読み取れている') : f[k])}</span>`).join('')}<button class="btn ghost small" data-act="hf-clear">解除</button></div>` : ''}
     <div class="hist">${ms.length ? ms.slice(0, Math.max(PAGE_N, +(el.dataset.n || 0))).map(m => {
     const r = matchResult(m);
     const delAsk = el.dataset.ask === m.id, cdOn = hasCards(m) && cdSet.has(m.id);
@@ -5454,7 +5458,7 @@ const FB_CONFIG = {
   messagingSenderId: "218597639060",
   appId: "1:218597639060:web:689f64e778237dd8a50581"
 };
-const APP_VER = '26-12-12-DD', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
+const APP_VER = '26-12-21-DE', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
 const syncS = { status: 'off', user: null, msg: '', err: false, busy: false, cm: null, at: 0, links: [], fmsg: '', ferr: false, joinCode: '', delAsk: '', fbusy: false };
 let FBA = null, syncApplying = false, syncTimer = null, syncLoading = null;
 function syncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; } catch (e) { return {}; } }
@@ -7004,7 +7008,7 @@ function statAdminHTML() {
   // 12月はヒーローのシーズンではなく、毎年「◯周年ありがとう」（3〜9周年で確認。◯＝年−2016）。選べるほか、名前は直接入力もできる（入力が優先）
   const rows = ss.map(s => { const yr = +s.id.slice(0, 4), mo = +s.id.slice(5), ann = mo === 12 && yr > 2016 ? `${yr - 2016}周年ありがとう` : '', isH = h => !!(HERO_ICON[h] || HERO_IX.has(ordNz(h))), free = s.name && !isH(s.name) && s.name !== ann ? s.name : ''; return `<div style="display:flex;flex-direction:column;gap:4px"><div class="row" style="flex-wrap:nowrap;gap:6px;align-items:center"><span class="small" style="flex:0 0 5.5em">${esc(s.id)}</span><input type="date" id="sa-d-${esc(s.id)}" value="${statMsDate(s.start)}" style="flex:0 0 9.5em"><select id="sa-n-${esc(s.id)}" style="flex:1;min-width:0"><option value="">（未設定）</option>${ann ? `<option value="${esc(ann)}"${ann === s.name ? ' selected' : ''}>「${esc(ann)}」</option>` : ''}${Object.keys(HERO_ICON).concat(s.name && isH(s.name) && !HERO_ICON[s.name] ? [s.name] : []).sort((x, y) => (HERO_IX.has(ordNz(x)) ? HERO_IX.get(ordNz(x)) : 1e4) - (HERO_IX.has(ordNz(y)) ? HERO_IX.get(ordNz(y)) : 1e4)).map(h => `<option value="${esc(h)}"${h === s.name ? ' selected' : ''}>${esc(dispName(h))}シーズン</option>`).join('')}</select></div><div class="row" style="flex-wrap:nowrap;gap:6px;align-items:center"><span style="flex:0 0 5.5em"></span><input type="text" id="sa-t-${esc(s.id)}" maxlength="30" value="${esc(free)}" placeholder="名前を直接入力" style="flex:1;min-width:0"></div></div>`; }).join('');
   return `<div class="section"><div class="panel"><h2>管理者用</h2>
-    <p class="small muted" style="margin:0">${m ? `最終の集計：${new Date(m.t).toLocaleString('ja-JP')}（${m.p}人／${m.n}試合）` : 'まだ集計していません'}。集計は、毎日0時と12時に自動で行います（開いた時に${STAT_HOURS}時間以上たっていれば、その場でも行います）。</p>
+    <p class="small muted" style="margin:0">${m ? `最終の集計：${new Date(m.t).toLocaleString('ja-JP')}（${m.p}人／${m.n}試合）` : 'まだ集計していません'}。集計は、毎日0時ごろと12時ごろに自動で行います（混んでいると数時間遅れることがあります。開いた時に${STAT_HOURS}時間以上たっていれば、その場でも行います）。</p>
     <div class="row"><button class="btn primary" data-act="stat-run"${statS.run || wait ? ' disabled' : ''}>今すぐ集計</button><span class="small muted">${wait ? '前の集計から5分たつと押せます' : ''}</span></div>${msg}
     ${md.m2 ? `<p class="small muted" style="margin:6px 0 0">名前の付け方が違うだけで重なっていた試合：${md.m2}件（1試合にまとめています）</p>` : ''}
     ${admSec('stage', 'ステージ名の修正', (md.un || []).filter(x => x[1] > 0).length, stageFixHTML(md))}
