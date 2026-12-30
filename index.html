@@ -269,6 +269,7 @@ textarea{width:100%;min-height:120px;font-family:var(--f-num);font-size:.75rem}
 .hcn{font-size:.62rem;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .hlist{display:flex;flex-direction:column;gap:6px}
 .hero-item{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.stg-item{grid-template-columns:48px 1fr auto}.stg-item img{width:48px;height:27px;object-fit:cover;border-radius:4px;display:block}.stg-noimg{width:48px;height:27px;border-radius:4px;background:rgba(127,127,127,.18);display:block}
 .chart{width:100%;height:auto;display:block;overflow:visible}
 .chart text{font-family:var(--f-num);font-size:10px;fill:var(--muted)}
 .chart .grid{stroke:var(--line);stroke-width:1}
@@ -4632,6 +4633,8 @@ function renderData0() {
   const hcnt = new Map(); for (const m of db.matches) for (const x of new Set(m.blue.concat(m.red))) hcnt.set(x, (hcnt.get(x) || 0) + 1);
   const used = new Set(hcnt.keys());
   const hs = db.heroes.filter(h => used.has(h.id)).sort((a, b) => heroOrd(a.id) - heroOrd(b.id) || a.name.localeCompare(b.name, 'ja'));
+  const scnt = new Map(); for (const m of db.matches) if (m.stage) scnt.set(m.stage, (scnt.get(m.stage) || 0) + 1);
+  const sts = db.stages.filter(x => scnt.has(x.id)).sort((a, b) => stageOrd(a.id) - stageOrd(b.id) || a.name.localeCompare(b.name, 'ja'));
   el.innerHTML = `
   <div class="section"><div class="panel" id="sync-box">${syncHTML()}</div></div>
   <div class="section"><div class="panel" id="pub-box-d">${pubHTML(true)}</div></div>
@@ -4648,6 +4651,12 @@ function renderData0() {
   <div class="section"><div class="panel"><h2>ヒーロー名の修正</h2>
     <p class="small muted" style="margin:0">名前を打ち間違えたときはここで直せます。すでにある名前に変えると、ふたつがまとまります。</p>
     <div class="hlist">${hs.length ? hs.map(x => `<div class="hero-item"><input type="text" id="rn-${x.id}" data-rename="${x.id}" value="${esc(x.name)}" aria-label="${esc(x.name)}の名前"><span class="small muted">${hcnt.get(x.id) || 0}試合</span></div>`).join('') : '<span class="small muted">まだ登録されたヒーローはいません。</span>'}</div>
+  </div></div>
+  <div class="section"><div class="panel"><h2>ステージ名の修正</h2>
+    <p class="small muted" style="margin:0">ステージ名を打ち間違えたときはここで直せます。名前を変えると、そのステージの試合がすべて変わります。すでにある名前に変えると、ふたつがまとまります。</p>
+    <div class="hlist">${sts.length ? sts.map(x => { const u = stageThumb(x.id); return `<div class="hero-item stg-item">${u ? `<img src="${esc(u)}" alt="" width="48" height="27">` : '<span class="stg-noimg"></span>'}<input type="text" id="srn-${x.id}" data-srename="${x.id}" list="stage-fix-names" value="${esc(x.name)}" aria-label="${esc(x.name)}の名前"><span class="small muted">${scnt.get(x.id)}試合</span></div>`; }).join('') : '<span class="small muted">まだステージの記録はありません。</span>'}</div>
+    <datalist id="stage-fix-names">${[...new Set(db.stages.map(x => x.name))].sort((a, b) => stageOrd(a) - stageOrd(b)).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <p class="small muted" style="margin:8px 0 0">読み取りで別のステージと間違えられた試合は、1試合ずつ直します。履歴タブの絞り込みでそのステージを選び、試合の「編集」からステージを選び直してください。</p>
   </div></div>
   ${meNamesHTML(el)}
   ${cardNameHTML(el)}
@@ -4754,6 +4763,7 @@ function renderGuide() {
     <ul>
       <li>保存する前なら、登録の画面で、ヒーロー・スコア・対戦モード・ステージを選び直せます。</li>
       <li>ヒーロー名の打ち間違いは、データタブの「ヒーロー名の修正」で直せます。既にある名前に変えると、2つがまとまります。</li>
+      <li>ステージ名の打ち間違いは、データタブの「ステージ名の修正」で直せます。読み取りで別のステージになった試合は、履歴タブで試合の「編集」から直せます。</li>
       <li>保存した後に間違いに気づいた時は、履歴タブの「編集」で、ステージ・スコア・ヒーロー・ランク・メダルなどを直せます。</li>
       <li>スクショがない試合は、登録タブの「スクショなしで手入力する」から登録できます。</li>
     </ul>
@@ -5441,6 +5451,20 @@ document.addEventListener('change', e => {
     } else x.name = n;
     persist(); renderAll();
   }
+  else if (t.dataset.srename) {
+    const x = db.stages.find(v => v.id === t.dataset.srename); if (!x) return;
+    const raw = t.value.trim(), n = STAGE_ALIAS[raw] || raw;
+    if (!n || n === x.name) { t.value = x.name; return; }
+    const other = db.stages.find(v => v.name === n && v.id !== x.id);
+    if (other) {
+      other.refs = other.refs.concat(x.refs).slice(0, 8);
+      if (!other.thumb && x.thumb && !STAGE_IMG[other.name]) other.thumb = x.thumb;
+      for (const m of db.matches) if (m.stage === x.id) m.stage = other.id;
+      db.stages = db.stages.filter(v => v.id !== x.id);
+    } else x.name = n;
+    if (!batch) rebuildCache();
+    persist(); renderAll();
+  }
 });
 
 
@@ -5470,7 +5494,7 @@ const FB_CONFIG = {
   messagingSenderId: "218597639060",
   appId: "1:218597639060:web:689f64e778237dd8a50581"
 };
-const APP_VER = '26-12-24-DG', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
+const APP_VER = '26-12-30-DH', FB_VER = '10.14.1', SYNC_KEY = 'cps-sync-v1', SYNC_CHUNK = 250000;
 const syncS = { status: 'off', user: null, msg: '', err: false, busy: false, cm: null, at: 0, links: [], fmsg: '', ferr: false, joinCode: '', delAsk: '', fbusy: false };
 let FBA = null, syncApplying = false, syncTimer = null, syncLoading = null;
 function syncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; } catch (e) { return {}; } }
